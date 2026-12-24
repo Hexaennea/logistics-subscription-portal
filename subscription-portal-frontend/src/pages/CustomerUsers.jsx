@@ -495,7 +495,7 @@ export default function CustomerUsers() {
     <div className="py-2">
       <div className="d-flex justify-content-between align-items-center mb-4">
         <div>
-          <h2 className="fw-extrabold" style={{ letterSpacing: '-0.8px' }}>Subscription Users</h2>
+          <h2 className="fw-extrabold" style={{ letterSpacing: '-0.8px' }}>Subscriptions</h2>
           <p className="text-muted" style={{ fontSize: '0.9rem' }}>Manage users for each customer, subject to subscription plan quotas.</p>
         </div>
         {checkPermission('customers.edit') && (

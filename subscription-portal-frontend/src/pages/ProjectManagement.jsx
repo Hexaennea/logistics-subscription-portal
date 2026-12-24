@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import axios from 'axios';
 import { API_URL } from '../config';
 import { Link } from 'react-router-dom';
-import { ClipboardList, Clock, Search, Filter, MessageCircle, Trash2, CheckCircle, XCircle } from 'lucide-react';
+import { ClipboardList, ClipboardCheck, Clock, Search, Filter, MessageCircle, Trash2, CheckCircle, XCircle } from 'lucide-react';
 import SkeletonLoader from '../components/SkeletonLoader';
 
 const BELOW_LAPTOP_QUERY = '(max-width: 991.98px)';
@@ -38,7 +38,8 @@ const CONFIRM_ACTIONS = {
   }
 };
 
-export default function ProjectManagement() {
+// reviewOnly: the Tickets Review page, with only the jobs technicians submitted for approval
+export default function ProjectManagement({ reviewOnly = false }) {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -126,7 +127,7 @@ export default function ProjectManagement() {
       p.truck_number?.toLowerCase().includes(searchLower) ||
       p.technician_name?.toLowerCase().includes(searchLower) ||
       p.coordinator_name?.toLowerCase().includes(searchLower);
-    const matchStatus = statusFilter === 'All' || p.status === statusFilter;
+    const matchStatus = reviewOnly ? p.status === 'Waiting Approval' : (statusFilter === 'All' || p.status === statusFilter);
     return matchSearch && matchStatus;
   });
 
@@ -273,9 +274,9 @@ export default function ProjectManagement() {
       <div className="d-flex justify-content-between align-items-center mb-4">
         <div>
           <h2 className="fw-extrabold text-primary mb-1 d-flex align-items-center gap-2">
-            <ClipboardList size={28} /> Installation Projects
+            {reviewOnly ? <><ClipboardCheck size={28} /> Tickets Review</> : <><ClipboardList size={28} /> Tickets</>}
           </h2>
-          <p className="text-muted mb-0">Manage device installations and technician assignments</p>
+          <p className="text-muted mb-0">{reviewOnly ? 'Approve or decline the installations submitted by technicians' : 'Manage device installations and technician assignments'}</p>
         </div>
       </div>
 
@@ -291,18 +292,20 @@ export default function ProjectManagement() {
               onChange={e => setSearchTerm(e.target.value)}
             />
           </div>
-          <select className="form-select form-control-premium" style={{ width: '100%', maxWidth: '200px' }} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
-            <option value="All">All Status</option>
-            <option value="Assigned">Assigned</option>
-            <option value="In Progress">In Progress</option>
-            <option value="Waiting Approval">Waiting Approval</option>
-            <option value="Approved">Approved</option>
-            <option value="Completed">Completed</option>
-          </select>
+          {!reviewOnly && (
+            <select className="form-select form-control-premium" style={{ width: '100%', maxWidth: '200px' }} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+              <option value="All">All Status</option>
+              <option value="Assigned">Assigned</option>
+              <option value="In Progress">In Progress</option>
+              <option value="Waiting Approval">Waiting Approval</option>
+              <option value="Approved">Approved</option>
+              <option value="Completed">Completed</option>
+            </select>
+          )}
         </div>
 
         {filteredProjects.length === 0 ? (
-          <div className="text-center py-4 text-muted">No projects found</div>
+          <div className="text-center py-4 text-muted">{reviewOnly && !searchTerm ? 'No tickets waiting for review' : 'No tickets found'}</div>
         ) : isBelowLaptop ? (
           // Below laptop width: one card per project, customer on top, "LABEL: value" lines below
           <div className="d-flex flex-column gap-2">

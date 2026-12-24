@@ -224,7 +224,13 @@ function AppContent() {
 
             <Route path="/projects" element={
               <ProtectedRoute permission="projects.view">
-                <ProjectManagement />
+                <ProjectManagement key="tickets" />
+              </ProtectedRoute>
+            } />
+
+            <Route path="/tickets-review" element={
+              <ProtectedRoute permission="projects.view">
+                <ProjectManagement key="review" reviewOnly />
               </ProtectedRoute>
             } />
 
@@ -262,6 +268,16 @@ function AppContent() {
               </ProtectedRoute>
             } />
             <Route path="/invoices/:id" element={
+              <ProtectedRoute permission="invoices.view" blockedRoles={INVOICE_BLOCKED_ROLES}>
+                <Invoices />
+              </ProtectedRoute>
+            } />
+            <Route path="/proforma-invoices" element={
+              <ProtectedRoute permission="invoices.view" blockedRoles={INVOICE_BLOCKED_ROLES}>
+                <Invoices />
+              </ProtectedRoute>
+            } />
+            <Route path="/proforma-invoices/:id" element={
               <ProtectedRoute permission="invoices.view" blockedRoles={INVOICE_BLOCKED_ROLES}>
                 <Invoices />
               </ProtectedRoute>

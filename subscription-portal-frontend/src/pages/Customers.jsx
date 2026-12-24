@@ -322,7 +322,7 @@ export default function Customers() {
     <div className="py-2">
       <div className="d-flex justify-content-between align-items-center mb-4">
         <div>
-          <h2 className="fw-extrabold" style={{ letterSpacing: '-0.8px' }}>Logistics Customer Directory</h2>
+          <h2 className="fw-extrabold" style={{ letterSpacing: '-0.8px' }}>Customers</h2>
           <p className="text-muted" style={{ fontSize: '0.9rem' }}>Monitor client statuses, e-way/GST usage metrics, and historical logs.</p>
         </div>
         {checkPermission('customers.create') && (

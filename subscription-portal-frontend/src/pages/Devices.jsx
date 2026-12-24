@@ -723,7 +723,7 @@ export default function Devices() {
       await axios.post(`${API_URL}/invoices/${serviceAssign.id}/service-project`, payload, {
         headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` }
       });
-      showToast('Technician assigned', `${serviceAssign.invoice_number} is now in Installation Projects`, 'success');
+      showToast('Technician assigned', `${serviceAssign.invoice_number} is now in Tickets`, 'success');
       setServiceAssign(null);
       fetchPendingAssignments();
     } catch (err) {

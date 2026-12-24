@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Package, Users, CreditCard, UserSquare2, History, Contact, Box,
-  FileText, Smartphone, ClipboardList, Wrench, Code, Layers, Cpu
+  FileText, ReceiptText, Smartphone, ClipboardList, ClipboardCheck, Wrench, Code, Layers, Cpu
 } from 'lucide-react';
 
 // Roles that can open the Customer Dashboard (the backend enforces the same list)
@@ -12,16 +12,16 @@ export const navigation = [
   {
     title: 'Overview',
     items: [
-      { path: '/customer-dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: CUSTOMER_DASHBOARD_ROLES },
+      { path: '/customer-dashboard', label: 'Customer Dashboard', icon: LayoutDashboard, roles: CUSTOMER_DASHBOARD_ROLES },
     ],
   },
   {
     title: 'Sales',
     items: [
-      { path: '/customers', label: 'Customer Directory', icon: Users, permission: 'customers.view' },
+      { path: '/customers', label: 'Customers', icon: Users, permission: 'customers.view' },
       { path: '/purchases', label: 'Purchases & Renewals', icon: CreditCard, permission: 'purchases.view' },
       { path: '/plans', label: 'Subscription Plans', icon: Package, permission: 'plans.view' },
-      { path: '/customer-users', label: 'Subscription Users', icon: Contact, permission: 'customers.view' },
+      { path: '/customer-users', label: 'Subscriptions', icon: Contact, permission: 'customers.view' },
       { path: '/device-app-users', label: 'Device App Logins', icon: Smartphone, permission: 'devices.view' },
     ],
   },
@@ -29,12 +29,14 @@ export const navigation = [
     title: 'Accounts',
     items: [
       { path: '/invoices', label: 'Invoices', icon: FileText, permission: 'invoices.view', hideForRoles: ['Project Coordinator'] },
+      { path: '/proforma-invoices', label: 'Proforma Invoices', icon: ReceiptText, permission: 'invoices.view', hideForRoles: ['Project Coordinator'] },
     ],
   },
   {
     title: 'Operations',
     items: [
-      { path: '/projects', label: 'Installation Projects', icon: ClipboardList, permission: 'projects.view' },
+      { path: '/projects', label: 'Tickets', icon: ClipboardList, permission: 'projects.view' },
+      { path: '/tickets-review', label: 'Tickets Review', icon: ClipboardCheck, permission: 'projects.view' },
       { path: '/technician-board', label: 'Technician Board', icon: Wrench, permission: 'projects.technician', hideForRoles: ['Developer'] },
       { path: '/developer-board', label: 'Developer Board', icon: Code, hideForRoles: ['Support Team', 'Technician', 'Project Coordinator'] },
     ],
