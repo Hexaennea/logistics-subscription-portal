@@ -1,0 +1,1567 @@
+@import 'bootstrap/dist/css/bootstrap.min.css';
+
+:root {
+  /* Typography */
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  
+  /* Color System - Light Mode default */
+  --bg-primary: #f8fafc;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #f1f5f9;
+  
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-tertiary: #94a3b8;
+  
+  --primary: #6366f1;         /* Indigo */
+  --primary-hover: #4f46e5;
+  --primary-light: rgba(99, 102, 241, 0.08);
+  
+  --success: #10b981;         /* Emerald */
+  --success-light: rgba(16, 185, 129, 0.08);
+  
+  --warning: #f59e0b;         /* Amber */
+  --warning-light: rgba(245, 158, 11, 0.08);
+  
+  --danger: #ef4444;          /* Red */
+  --danger-light: rgba(239, 68, 68, 0.08);
+  
+  --info: #06b6d4;            /* Cyan */
+  --info-light: rgba(6, 182, 212, 0.08);
+  
+  --border-color: #e2e8f0;
+  --card-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.05), 0 10px 15px -3px rgba(0, 0, 0, 0.05);
+  
+  --sidebar-width: 260px;
+  --sidebar-collapsed-width: 80px;
+  --navbar-height: 70px;
+  
+  --glass-bg: rgba(255, 255, 255, 0.7);
+  --glass-border: rgba(226, 232, 240, 0.8);
+  --glass-blur: 12px;
+  --close-btn-filter: none;
+}
+
+[data-theme='dark'] {
+  /* Color System - Dark Mode */
+  --bg-primary: #0b0f19;      /* Extremely deep slate */
+  --bg-secondary: #111827;    /* Slate-900 */
+  --bg-tertiary: #1f2937;     /* Slate-800 */
+  
+  --text-primary: #f8fafc;
+  --text-secondary: #a3b1c6;  /* muted text: ~7.5:1 on the card background */
+  --text-tertiary: #8391a7;   /* placeholders / faint labels: ~5:1 (was #64748b, ~3.5:1) */
+  
+  --primary: #818cf8;
+  --primary-hover: #6366f1;
+  --primary-light: rgba(129, 140, 248, 0.15);
+  
+  --success: #34d399;
+  --success-light: rgba(52, 211, 153, 0.15);
+  
+  --warning: #fbbf24;
+  --warning-light: rgba(251, 191, 36, 0.15);
+  
+  --danger: #f87171;
+  --danger-light: rgba(248, 113, 113, 0.15);
+  
+  --info: #22d3ee;
+  --info-light: rgba(34, 211, 238, 0.15);
+  
+  --border-color: #1e293b;    /* Slate-700 */
+  --card-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2), 0 2px 4px -2px rgba(0, 0, 0, 0.2);
+  
+  --glass-bg: rgba(17, 24, 39, 0.7);
+  --glass-border: rgba(30, 41, 59, 0.5);
+  --close-btn-filter: invert(1) grayscale(1) brightness(2);
+
+  /* Bootstrap's own tokens follow the app theme too (the app switches data-theme, not
+     data-bs-theme, so without these Bootstrap kept its light-mode colours in dark mode:
+     dark placeholders, white cards/modals/inputs, grey "secondary" text). */
+  color-scheme: dark; /* native select lists, date pickers and scrollbars render dark */
+  --bs-body-color: var(--text-primary);
+  --bs-body-color-rgb: 248, 250, 252;
+  --bs-body-bg: var(--bg-secondary);
+  --bs-body-bg-rgb: 17, 24, 39;
+  --bs-emphasis-color: #ffffff;
+  --bs-emphasis-color-rgb: 255, 255, 255;
+  --bs-secondary-color: var(--text-secondary);
+  --bs-secondary-color-rgb: 163, 177, 198;
+  --bs-secondary-bg: var(--bg-tertiary);
+  --bs-secondary-bg-rgb: 31, 41, 55;
+  --bs-tertiary-color: var(--text-tertiary);
+  --bs-tertiary-color-rgb: 131, 145, 167;
+  --bs-tertiary-bg: var(--bg-tertiary);
+  --bs-tertiary-bg-rgb: 31, 41, 55;
+  --bs-heading-color: inherit;
+  --bs-border-color: #334155;
+  --bs-border-color-translucent: rgba(255, 255, 255, 0.12);
+  --bs-link-color: var(--primary);
+  --bs-link-color-rgb: 129, 140, 248;
+  --bs-link-hover-color: #a5b4fc;
+  --bs-link-hover-color-rgb: 165, 180, 252;
+
+  /* Surfaces that pages tint inline. Defined for dark mode only; inline styles use them as
+     var(--surface-subtle, <light colour>) so light mode keeps its exact original colour. */
+  --surface-subtle: var(--bg-tertiary);
+  --surface-accent: rgba(129, 140, 248, 0.12);
+  --surface-danger: rgba(248, 113, 113, 0.12);
+  --border-danger: rgba(248, 113, 113, 0.35);
+  --border-subtle: var(--border-color);
+
+  /* Bootstrap "-subtle" fills and "-emphasis" text (bg-*-subtle chips, alerts) — Bootstrap's
+     own dark palette, so pale chips don't carry bright text in dark mode */
+  --bs-primary-text-emphasis: #a5b4fc;
+  --bs-secondary-text-emphasis: #cbd5e1;
+  --bs-success-text-emphasis: #6ee7b7;
+  --bs-info-text-emphasis: #67e8f9;
+  --bs-warning-text-emphasis: #fcd34d;
+  --bs-danger-text-emphasis: #fca5a5;
+  --bs-light-text-emphasis: #f8f9fa;
+  --bs-dark-text-emphasis: #dee2e6;
+  --bs-primary-bg-subtle: #1e1b4b;
+  --bs-secondary-bg-subtle: #1e293b;
+  --bs-success-bg-subtle: #052e1f;
+  --bs-info-bg-subtle: #062a33;
+  --bs-warning-bg-subtle: #332701;
+  --bs-danger-bg-subtle: #3b0d0f;
+  --bs-light-bg-subtle: var(--bg-tertiary);
+  --bs-dark-bg-subtle: #1a1d20;
+  --bs-primary-border-subtle: #3730a3;
+  --bs-secondary-border-subtle: #475569;
+  --bs-success-border-subtle: #0f5132;
+  --bs-info-border-subtle: #087990;
+  --bs-warning-border-subtle: #997404;
+  --bs-danger-border-subtle: #842029;
+  --bs-light-border-subtle: #475569;
+  --bs-dark-border-subtle: #343a40;
+}
+
+/* Text color utility overrides for dark mode */
+[data-theme='dark'] .text-muted {
+  color: var(--text-secondary) !important;
+}
+
+[data-theme='dark'] .text-primary {
+  color: var(--primary) !important;
+}
+
+[data-theme='dark'] .text-success {
+  color: var(--success) !important;
+}
+
+[data-theme='dark'] .text-warning {
+  color: var(--warning) !important;
+}
+
+[data-theme='dark'] .text-danger {
+  color: var(--danger) !important;
+}
+
+[data-theme='dark'] .text-info {
+  color: var(--info) !important;
+}
+
+[data-theme='dark'] .bg-white {
+  background-color: var(--bg-secondary) !important;
+}
+
+/* Table overrides for dark mode */
+[data-theme='dark'] .table {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--text-primary);
+  --bs-table-border-color: var(--border-color);
+  --bs-table-striped-bg: rgba(255, 255, 255, 0.02);
+  --bs-table-hover-bg: rgba(255, 255, 255, 0.05);
+  --bs-table-active-bg: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
+[data-theme='dark'] .table > :not(caption) > * > * {
+  background-color: transparent !important;
+  color: var(--text-primary) !important;
+  border-bottom-color: var(--border-color) !important;
+}
+
+/* ---- Dark mode: text readability (light mode is untouched; every rule is scoped to dark) ---- */
+
+/* Placeholders (search boxes, filters, form fields) */
+[data-theme='dark'] ::placeholder,
+[data-theme='dark'] .form-control::placeholder {
+  color: var(--text-tertiary) !important;
+  opacity: 1;
+}
+
+/* Inputs and selects that don't use .form-control-premium */
+[data-theme='dark'] .form-control,
+[data-theme='dark'] .form-select {
+  color: var(--text-primary);
+  background-color: var(--bg-primary);
+  border-color: var(--border-color);
+}
+[data-theme='dark'] .form-control:disabled,
+[data-theme='dark'] .form-select:disabled {
+  background-color: var(--bg-tertiary);
+  color: var(--text-secondary);
+}
+[data-theme='dark'] .form-select {
+  /* Bootstrap's dropdown arrow is a dark SVG; use a light one */
+  --bs-form-select-bg-img: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23cbd5e1' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+}
+[data-theme='dark'] .form-select option {
+  background-color: var(--bg-secondary);
+  color: var(--text-primary);
+}
+[data-theme='dark'] .input-group-text {
+  background-color: var(--bg-tertiary);
+  color: var(--text-secondary);
+  border-color: var(--border-color);
+}
+[data-theme='dark'] .form-label,
+[data-theme='dark'] .form-check-label {
+  color: var(--text-primary);
+}
+
+/* Dark text utilities would be near-invisible on dark surfaces */
+[data-theme='dark'] .text-dark,
+[data-theme='dark'] .text-black,
+[data-theme='dark'] .text-body,
+[data-theme='dark'] .text-body-emphasis {
+  color: var(--text-primary) !important;
+}
+[data-theme='dark'] .text-secondary,
+[data-theme='dark'] .text-body-secondary {
+  color: var(--text-secondary) !important;
+}
+/* ...except on solid yellow / cyan fills, where dark text is what stays readable */
+[data-theme='dark'] :is(.bg-warning, .bg-info, .btn-warning, .btn-info):not(.badge):not([class*='bg-opacity']).text-dark,
+[data-theme='dark'] :is(.bg-warning, .bg-info, .btn-warning, .btn-info):not(.badge):not([class*='bg-opacity']) .text-dark {
+  color: #111827 !important;
+}
+
+/* Light surfaces become dark surfaces */
+[data-theme='dark'] .bg-light {
+  background-color: var(--bg-tertiary) !important;
+}
+[data-theme='dark'] .border-light {
+  border-color: var(--border-color) !important;
+}
+[data-theme='dark'] .card,
+[data-theme='dark'] .modal-content,
+[data-theme='dark'] .dropdown-menu {
+  color: var(--text-primary);
+}
+[data-theme='dark'] .dropdown-item {
+  color: var(--text-primary);
+}
+[data-theme='dark'] .dropdown-item:hover,
+[data-theme='dark'] .dropdown-item:focus {
+  background-color: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+/* Status badges: soft tinted pill with bright text instead of a dim solid fill */
+[data-theme='dark'] .badge.bg-secondary {
+  background-color: rgba(148, 163, 184, 0.18) !important;
+  color: #e2e8f0 !important;
+  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.35);
+}
+[data-theme='dark'] .badge.bg-primary {
+  background-color: rgba(96, 165, 250, 0.18) !important;
+  color: #93c5fd !important;
+  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.4);
+}
+[data-theme='dark'] .badge.bg-success {
+  background-color: var(--success-light) !important;
+  color: #6ee7b7 !important;
+  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.4);
+}
+[data-theme='dark'] .badge.bg-warning {
+  background-color: var(--warning-light) !important;
+  color: #fcd34d !important;
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.4);
+}
+[data-theme='dark'] .badge.bg-danger {
+  background-color: var(--danger-light) !important;
+  color: #fca5a5 !important;
+  box-shadow: inset 0 0 0 1px rgba(248, 113, 113, 0.4);
+}
+[data-theme='dark'] .badge.bg-info {
+  background-color: var(--info-light) !important;
+  color: #67e8f9 !important;
+  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.4);
+}
+[data-theme='dark'] .badge.bg-light,
+[data-theme='dark'] .badge.bg-white {
+  color: var(--text-primary) !important;
+}
+
+/* Buttons whose light-mode colours vanish on dark backgrounds */
+[data-theme='dark'] .btn-light {
+  --bs-btn-color: var(--text-primary);
+  --bs-btn-bg: var(--bg-tertiary);
+  --bs-btn-border-color: var(--border-color);
+  --bs-btn-hover-color: var(--text-primary);
+  --bs-btn-hover-bg: #334155;
+  --bs-btn-hover-border-color: #334155;
+  --bs-btn-active-color: var(--text-primary);
+  --bs-btn-active-bg: #334155;
+  --bs-btn-active-border-color: #334155;
+  --bs-btn-disabled-color: var(--text-secondary);
+  --bs-btn-disabled-bg: var(--bg-tertiary);
+  --bs-btn-disabled-border-color: var(--border-color);
+}
+[data-theme='dark'] .btn-outline-secondary {
+  --bs-btn-color: var(--text-secondary);
+  --bs-btn-border-color: #475569;
+  --bs-btn-disabled-color: var(--text-tertiary);
+  --bs-btn-disabled-border-color: #334155;
+}
+[data-theme='dark'] .btn-outline-dark {
+  --bs-btn-color: var(--text-primary);
+  --bs-btn-border-color: #64748b;
+  --bs-btn-hover-color: #0f172a;
+  --bs-btn-hover-bg: var(--text-primary);
+  --bs-btn-hover-border-color: var(--text-primary);
+}
+[data-theme='dark'] .btn-outline-primary {
+  --bs-btn-color: var(--primary);
+  --bs-btn-border-color: var(--primary);
+}
+
+/* Nav tabs */
+[data-theme='dark'] .nav-tabs {
+  --bs-nav-tabs-border-color: var(--border-color);
+  --bs-nav-tabs-link-active-color: var(--text-primary);
+  --bs-nav-tabs-link-active-bg: var(--bg-secondary);
+  --bs-nav-tabs-link-active-border-color: var(--border-color) var(--border-color) var(--bg-secondary);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-primary);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-tertiary);
+}
+
+.table-responsive {
+  -webkit-overflow-scrolling: touch;
+}
+
+.table-responsive::-webkit-scrollbar {
+  height: 6px;
+}
+
+.table-responsive::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.table-responsive::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 4px;
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.fade-in {
+  animation: fadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Premium Layout Elements */
+.app-container {
+  display: flex;
+  min-height: 100vh;
+}
+
+.main-content {
+  flex-grow: 1;
+  min-width: 0; /* let wide children (tables, charts) shrink/scroll instead of widening the page */
+  min-height: 100vh;
+  margin-left: var(--sidebar-width);
+  width: calc(100% - var(--sidebar-width));
+  padding-top: var(--navbar-height);
+  padding-bottom: 2rem;
+  background-color: var(--bg-primary);
+  transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1), width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.main-content.collapsed {
+  margin-left: var(--sidebar-collapsed-width);
+  width: calc(100% - var(--sidebar-collapsed-width));
+}
+
+.main-content.full-width {
+  margin-left: 0 !important;
+  width: 100% !important;
+  padding-top: 0 !important;
+}
+
+/* Technician pages: page padding, tab panel height (reset on phones), tab row without a scrollbar */
+.compact-mobile-page { padding-top: 1.5rem; padding-bottom: 1.5rem; }
+.project-tab-content { min-height: 400px; }
+.project-chat-list { max-height: 400px; }
+/* Project chat: bubbles wrap long words/links, images preview inside the bubble, file names truncate */
+.chat-bubble { max-width: 75%; min-width: 0; }
+.chat-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-image { display: block; max-width: 100%; width: 240px; max-height: 220px; object-fit: cover; background: #fff; }
+.chat-file { max-width: 100%; width: fit-content; }
+.chat-image-btn { max-width: 100%; cursor: zoom-in; min-height: 0; }
+/* Full-size chat image over the page */
+.chat-image-viewer {
+  position: fixed; inset: 0; z-index: 2000;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 3.5rem 1rem 1rem; background: rgba(15, 23, 42, 0.85); cursor: zoom-out;
+}
+.chat-image-viewer-bar {
+  position: absolute; top: 0; left: 0; right: 0;
+  padding: 0.6rem 1rem; color: #fff; font-size: 0.9rem; cursor: default;
+}
+.chat-image-viewer-img {
+  max-width: 100%; max-height: 100%; object-fit: contain;
+  border-radius: 8px; background: #fff; cursor: default;
+}
+@media (max-width: 576px) {
+  .chat-bubble { max-width: 88%; padding: 0.75rem !important; }
+  .chat-image { width: 180px; max-height: 180px; }
+}
+.proof-thumb { min-height: 120px; overflow: hidden; }
+
+/* Glassmorphism Cards */
+.glass-card {
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  box-shadow: var(--card-shadow);
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.hover-lift {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.hover-lift:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.07), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+}
+
+/* Shimmer Loading Skeleton */
+.skeleton-box {
+  background: linear-gradient(90deg, var(--bg-tertiary) 25%, var(--border-color) 50%, var(--bg-tertiary) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 4px;
+}
+
+/* Typography details */
+h1, h2, h3, h4, h5, h6 {
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+}
+
+/* Premium status badges */
+.badge-premium {
+  padding: 0.35em 0.65em;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.badge-premium-active, .badge-premium-success {
+  background-color: var(--success-light);
+  color: var(--success);
+  border: 1px solid rgba(16, 185, 129, 0.2);
+}
+
+.badge-premium-warning {
+  background-color: var(--warning-light);
+  color: var(--warning);
+  border: 1px solid rgba(245, 158, 11, 0.2);
+}
+
+.badge-premium-danger {
+  background-color: var(--danger-light);
+  color: var(--danger);
+  border: 1px solid rgba(239, 68, 68, 0.2);
+}
+
+.badge-premium-info {
+  background-color: var(--info-light);
+  color: var(--info);
+  border: 1px solid rgba(6, 182, 212, 0.2);
+}
+
+/* Dynamic forms */
+.form-control-premium {
+  background-color: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary) !important;
+  border-radius: 10px;
+  padding: 0.75rem 1rem;
+  font-size: 0.95rem;
+  transition: all 0.2s ease;
+}
+
+.form-control-premium:focus {
+  background-color: var(--bg-secondary);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px var(--primary-light);
+  outline: none;
+}
+
+/* Ensure select elements with form-control-premium have generous right padding for the chevron arrow */
+select.form-control-premium,
+.form-select.form-control-premium {
+  padding-right: 2.5rem !important;
+  background-position: right 0.85rem center !important;
+}
+
+/* Role Assign select in Staff Management table */
+.role-assign-wrapper {
+  min-width: 205px;
+  max-width: 235px;
+  width: 100%;
+}
+.role-assign-select {
+  min-width: 205px;
+  width: 100%;
+  padding-right: 2.5rem !important;
+  background-position: right 0.85rem center !important;
+}
+
+.btn-premium {
+  background-color: var(--primary);
+  color: #ffffff;
+  font-weight: 600;
+  border-radius: 10px;
+  padding: 0.75rem 1.5rem;
+  border: none;
+  transition: all 0.2s ease;
+}
+
+.btn-premium:hover {
+  background-color: var(--primary-hover);
+  transform: translateY(-1px);
+}
+
+.btn-premium:active {
+  transform: translateY(0);
+}
+
+/* Disabled premium buttons look disabled and do not react to hover */
+.btn-premium:disabled,
+.btn-premium-danger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+.btn-premium:disabled:hover {
+  background-color: var(--primary);
+}
+.btn-premium-danger:disabled:hover {
+  background-color: var(--danger);
+}
+
+.btn-premium-danger {
+  background-color: var(--danger);
+  color: #ffffff;
+  font-weight: 600;
+  border-radius: 10px;
+  padding: 0.75rem 1.5rem;
+  border: none;
+  transition: all 0.2s ease;
+}
+
+.btn-premium-danger:hover {
+  background-color: #dc2626;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.btn-premium-danger:active {
+  transform: translateY(0);
+}
+
+.btn-action-icon {
+  background-color: transparent !important;
+  transition: all 0.2s ease;
+}
+
+.btn-action-icon:hover {
+  background-color: var(--primary-light) !important;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+}
+
+/* Premium outline button hover states override */
+.btn-outline-secondary {
+  --bs-btn-hover-color: var(--text-primary);
+  --bs-btn-hover-bg: var(--bg-tertiary);
+  --bs-btn-hover-border-color: var(--border-color);
+  --bs-btn-active-color: var(--text-primary);
+  --bs-btn-active-bg: var(--border-color);
+}
+
+.btn-outline-primary {
+  --bs-btn-hover-color: var(--primary);
+  --bs-btn-hover-bg: var(--primary-light);
+  --bs-btn-hover-border-color: var(--primary);
+  --bs-btn-active-color: var(--primary);
+  --bs-btn-active-bg: var(--primary-light);
+}
+
+.btn-outline-danger {
+  --bs-btn-hover-color: var(--danger);
+  --bs-btn-hover-bg: var(--danger-light);
+  --bs-btn-hover-border-color: var(--danger);
+  --bs-btn-active-color: var(--danger);
+  --bs-btn-active-bg: var(--danger-light);
+}
+
+.btn-outline-success {
+  --bs-btn-hover-color: var(--success);
+  --bs-btn-hover-bg: var(--success-light);
+  --bs-btn-hover-border-color: var(--success);
+  --bs-btn-active-color: var(--success);
+  --bs-btn-active-bg: var(--success-light);
+}
+
+/* Nav Link Hovering Effects */
+.sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-weight: 500;
+  border-radius: 10px;
+  margin-bottom: 0.25rem;
+  transition: all 0.2s ease;
+}
+
+.sidebar-link:hover {
+  background-color: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.sidebar-link.active {
+  background-color: var(--primary-light);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* Premium Modal Styles */
+.modal-content-premium {
+  background-color: var(--bg-secondary) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-color) !important;
+}
+
+.modal-header, .modal-footer {
+  border-color: var(--border-color) !important;
+}
+
+.btn-close {
+  filter: var(--close-btn-filter) !important;
+}
+
+/* White close button on dark headers (e.g. Invoice Preview) stays white in every theme */
+.btn-close.btn-close-white {
+  filter: invert(1) grayscale(100%) brightness(200%) !important;
+  opacity: 0.9;
+}
+.btn-close.btn-close-white:hover {
+  opacity: 1;
+}
+
+.form-control.form-control-premium {
+  background-color: var(--bg-primary) !important;
+  border: 1px solid var(--border-color) !important;
+  color: var(--text-primary) !important;
+}
+
+.placeholder-light::placeholder {
+  color: var(--text-tertiary) !important;
+  opacity: 1;
+}
+
+.form-check-input:checked {
+  background-color: var(--primary) !important;
+  border-color: var(--primary) !important;
+}
+
+/* Priority Row Styles */
+.row-expired {
+  background-color: var(--danger-light) !important;
+  border-left: 4px solid var(--danger) !important;
+}
+
+.row-expiring-soon {
+  background-color: var(--warning-light) !important;
+  border-left: 4px solid var(--warning) !important;
+}
+
+.row-lifetime {
+  background-color: var(--primary-light) !important;
+  border-left: 4px solid var(--primary) !important;
+}
+
+.row-suspended {
+  opacity: 0.7;
+}
+
+/* Mobile Responsiveness Overhaul */
+.mobile-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background-color: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(2px);
+  z-index: 1025;
+}
+
+@media (max-width: 768px) {
+  /* Sidebar Off-canvas Drawer */
+  .sidebar-container {
+    transform: translateX(-100%);
+    box-shadow: 4px 0 15px rgba(0, 0, 0, 0.1);
+  }
+  .sidebar-container.mobile-open {
+    transform: translateX(0) !important;
+  }
+  
+  /* Main Content and Navbar Full Width */
+  .main-content {
+    margin-left: 0 !important;
+    width: 100% !important;
+  }
+  .main-content.collapsed {
+    margin-left: 0 !important;
+    width: 100% !important;
+  }
+  .navbar-container {
+    left: 0 !important;
+    padding: 0 1rem !important;
+  }
+  /* Top bar on phones: smaller round icon buttons and a narrower name so the menu, theme,
+     notifications and profile all fit on one line without touching */
+  .navbar-container .navbar-icon-btn {
+    width: 34px !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    padding: 0 !important;
+  }
+  .navbar-container .navbar-user-name { max-width: 80px !important; }
+  /* Notifications open as a full-width panel under the top bar instead of hanging off-screen */
+  .notification-dropdown {
+    position: fixed !important;
+    top: var(--navbar-height);
+    left: 0.5rem;
+    right: 0.5rem !important;
+    width: auto !important;
+    margin-top: 0.25rem !important;
+  }
+  /* Profile popup sits under the top bar, right-aligned, and never wider than the screen */
+  .profile-dropdown {
+    position: fixed !important;
+    top: var(--navbar-height);
+    right: 0.5rem !important;
+    width: min(280px, calc(100vw - 1rem)) !important;
+    margin-top: 0.25rem !important;
+  }
+
+  /* Typography Scaling */
+  h1 { font-size: 1.75rem; }
+  h2 { font-size: 1.5rem; }
+  h3 { font-size: 1.25rem; }
+
+  /* Technician pages (My Installations, Project Details): tighter spacing and type on phones */
+  /* The app wrapper already pads the page, so don't add a second layer on phones */
+  .container-fluid.compact-mobile-page { padding: 0 !important; }
+  /* One type scale for the whole page (header, tabs and every tab panel), so the checklist,
+     proofs, chat and timeline all read the same:
+       body 0.82rem · section title 0.95rem · card title 0.85rem · labels 0.75rem · controls 0.8rem · badges 0.7rem */
+  .compact-mobile-page { font-size: 0.82rem; font-weight: 500; }
+  .compact-mobile-page h3 { font-size: 1.1rem; }
+  .compact-mobile-page h4 { font-size: 1.05rem; }
+  .compact-mobile-page h5 { font-size: 0.95rem; font-weight: 700; margin-bottom: 0.75rem !important; }
+  .compact-mobile-page h6,
+  .compact-mobile-page .card-header .fw-bold { font-size: 0.85rem; font-weight: 700 !important; }
+  .compact-mobile-page .small,
+  .compact-mobile-page small { font-size: 0.75rem; }
+  .compact-mobile-page .form-control,
+  .compact-mobile-page .form-select,
+  .compact-mobile-page .input-group-text,
+  .compact-mobile-page .alert { font-size: 0.8rem; }
+  .compact-mobile-page .badge { font-size: 0.7rem; padding: 0.3em 0.7em !important; }
+  .compact-mobile-page .nav-link { font-size: 0.82rem; padding-top: 0.35rem; padding-bottom: 0.35rem; }
+  /* Project tabs: five equal text tabs; the active one is outlined, not filled (no sideways scrolling) */
+  .project-tabs { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06); }
+  .project-tabs > .nav-item { flex: 1 1 0; min-width: 0; }
+  .compact-mobile-page .project-tabs .nav-link {
+    position: relative;
+    width: 100%;
+    justify-content: center;
+    font-size: 0.72rem;
+    padding: 0.4rem 0.15rem !important;
+    border-radius: 12px !important;
+    border: 1.5px solid transparent;
+    background: transparent;
+    box-shadow: none !important;
+  }
+  .compact-mobile-page .project-tabs .nav-link.active {
+    background: var(--primary-light, #eef4ff);
+    border-color: var(--primary, #0d6efd);
+    color: var(--text-primary, #212529);
+  }
+  .project-tabs .nav-link .badge { position: absolute; top: -4px; right: 2px; font-size: 0.6rem; padding: 0.2em 0.45em !important; }
+
+  /* Page side gutter on phones (the app wrapper's 1rem is too wide here) */
+  .container-fluid:has(> .compact-mobile-page) { padding: 0.5rem 0.5rem 1rem !important; }
+
+  /* Header and tab panel: plain content on phones, no card around them
+     (.container-fluid makes this outrank the ".glass-card.p-4" padding rule further down) */
+  .container-fluid.compact-mobile-page .glass-card.mobile-flat {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    padding: 0 !important;
+    backdrop-filter: none;
+  }
+  /* Back arrow is a bare icon: no 40px phone-button height or padding */
+  .container-fluid.compact-mobile-page .btn.project-back-btn { min-height: 0 !important; padding: 0 !important; }
+
+  /* Label / value pairs (Overview, device + SIM identifiers): a divided list, not boxed tiles */
+  .compact-mobile-page .project-tab-content .info-tile {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.75rem;
+    background: transparent !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--border-color, #e9ecef) !important;
+    border-radius: 0 !important;
+    padding: 0.5rem 0 !important;
+  }
+  .compact-mobile-page .project-tab-content .info-tile > :first-child { margin-bottom: 0 !important; flex-shrink: 0; }
+  .compact-mobile-page .project-tab-content .info-tile > :last-child { text-align: right; word-break: break-word; }
+  .compact-mobile-page .row:has(.info-tile) { --bs-gutter-y: 0; }
+
+  /* Checklist: one outlined block per device; identifiers, steps and SIMs inside it are plain
+     sections split by dashed lines (no cards inside cards) */
+  /* Device block: no outline or inner side padding; its header line (name + status) and the
+     gap between devices separate one device from the next */
+  .compact-mobile-page .device-block {
+    box-shadow: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+  }
+  .compact-mobile-page .project-tab-content .device-block > .card-header {
+    background: transparent !important;
+    padding: 0.4rem 0 !important;
+    border-bottom: 2px solid var(--border-color, #e5e7eb) !important;
+  }
+  .compact-mobile-page .project-tab-content .device-block > .card-body { background: transparent !important; padding: 0 !important; }
+  .compact-mobile-page .sub-block {
+    box-shadow: none !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-top: 1px dashed var(--border-color, #dee2e6) !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+  }
+  .compact-mobile-page .device-block > .card-body > .sub-block:first-child { border-top: 0 !important; }
+  /* .project-tab-content in these selectors outranks the general ".p-3" box padding above, so
+     identifiers, steps and SIMs all start at the same left edge with no extra inset */
+  .compact-mobile-page .project-tab-content .sub-block > .card-header,
+  .compact-mobile-page .project-tab-content .sub-block > .card-body { background: transparent !important; padding: 0.5rem 0 !important; }
+  .compact-mobile-page .project-tab-content .sub-block > .card-header + .card-body { padding-top: 0 !important; }
+  .compact-mobile-page .project-tab-content .sub-block .info-tile { padding: 0.4rem 0 !important; }
+  .compact-mobile-page .project-tab-content .sub-block .row > :last-child > .info-tile { border-bottom: 0 !important; }
+
+  /* Buttons sized to the text: regular ones 40px tall, small ones compact */
+  .compact-mobile-page .btn { font-size: 0.8rem; min-height: 40px; padding: 0.4rem 0.85rem; }
+  .compact-mobile-page .btn-sm { min-height: 32px; padding: 0.25rem 0.65rem; }
+  .compact-mobile-page .btn-link { min-height: 0; }
+
+  /* Boxes and spacing scaled down with the text */
+  .compact-mobile-page .glass-card.p-4 { padding: 0.875rem !important; }
+  .compact-mobile-page .card-header { padding: 0.6rem 0.75rem !important; }
+  .compact-mobile-page .card-body.p-4 { padding: 0.75rem !important; }
+  /* Every inner box in a tab panel: device/step cards, overview tiles, chat bubbles, upload area */
+  .compact-mobile-page .project-tab-content .p-3 { padding: 0.6rem 0.75rem !important; }
+  .compact-mobile-page .rounded-circle.p-2 { padding: 0.35rem !important; }
+  .compact-mobile-page .mb-4 { margin-bottom: 0.75rem !important; }
+  .compact-mobile-page .mb-3 { margin-bottom: 0.6rem !important; }
+  .compact-mobile-page .row.g-3,
+  .compact-mobile-page .row.g-4 { --bs-gutter-x: 0.6rem; --bs-gutter-y: 0.6rem; }
+  /* Card title and its status badge stay on one line (the general mobile rule wraps them) */
+  .compact-mobile-page .card .d-flex.justify-content-between { flex-wrap: nowrap; gap: 0.5rem; }
+
+  .project-tab-content { min-height: 0; }
+  .project-chat-list { max-height: 55vh; }
+  .proof-thumb { min-height: 90px; }
+  .project-status-actions > .btn { flex: 1 1 100%; }
+
+  /* Modal Adjustments */
+  /* Keep a 0.5rem gutter but centre the popup (a plain 0.5rem margin pinned popups
+     with an inline maxWidth to the left edge) */
+  .modal-dialog {
+    width: calc(100% - 1rem);
+    margin: 0.5rem auto;
+    display: flex;
+    align-items: center;
+    min-height: calc(100% - 1rem);
+  }
+  .modal-content-premium .modal-body {
+    max-height: 75vh;
+    overflow-y: auto;
+  }
+  
+  /* Padding Adjustments */
+  .glass-card {
+    padding: 1rem;
+    border-radius: 12px;
+  }
+  .container-fluid {
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
+  }
+  
+  /* Touch Targets */
+  .btn, .sidebar-link {
+    min-height: 44px;
+  }
+  
+  /* Page headers / toolbars: let title, search and buttons wrap instead of overflowing */
+  .d-flex.justify-content-between {
+    flex-wrap: wrap;
+    row-gap: 0.75rem;
+  }
+  .btn-group {
+    flex-wrap: wrap;
+  }
+
+  /* Invoice → Installation grid: drop the column header and lay each vehicle row out as a card:
+     truck + status / technician / devices + photos / full-width progress stepper */
+  .installation-grid-header {
+    display: none !important;
+  }
+  .installation-grid-row {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "chev truck  status"
+      ".    tech   tech"
+      ".    hw     photos"
+      "prog prog   prog";
+    column-gap: 0.5rem;
+    row-gap: 0.3rem;
+  }
+  .installation-grid-row > * {
+    width: auto !important;
+    max-width: none;
+    padding: 0 !important;
+    margin: 0;
+  }
+  .installation-grid-row > .ig-chevron { grid-area: chev; display: flex; align-items: center; }
+  .installation-grid-row > .ig-truck { grid-area: truck; }
+  .installation-grid-row > .ig-status { grid-area: status; justify-self: end; }
+  .installation-grid-row > .ig-tech { grid-area: tech; font-size: 0.8rem; overflow-wrap: anywhere; }
+  .installation-grid-row > .ig-hw { grid-area: hw; font-size: 0.78rem; color: var(--text-tertiary); }
+  .installation-grid-row > .ig-photos { grid-area: photos; font-size: 0.78rem; color: var(--text-tertiary); text-align: right; }
+  .installation-grid-row > .ig-progress { grid-area: prog; margin-top: 0.4rem; }
+  .installation-grid-row > .ig-progress > div { max-width: none !important; }
+  .installation-grid-row > .ig-arrow { display: none; }
+  .installation-filters .installation-clear-btn { min-height: 0; }
+
+  /* Small inline buttons in invoice line-item cards keep their compact height */
+  .line-item-actions .btn { min-height: 0; }
+
+  /* Plain tables scroll sideways inside their own box */
+  .table:not(.table-cards) {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .table:not(.table-cards) th,
+  .table:not(.table-cards) td {
+    white-space: nowrap;
+  }
+
+  /* Tables that label their cells (ReusableTable) turn into stacked cards */
+  .table-cards {
+    display: block;
+    width: 100%;
+    background-color: transparent !important;
+  }
+  .table-cards thead, .table-cards tbody, .table-cards th, .table-cards td, .table-cards tr {
+    display: block;
+  }
+  .table-cards thead tr {
+    position: absolute;
+    top: -9999px;
+    left: -9999px;
+  }
+  .table-cards tr {
+    margin-bottom: 1rem;
+    background-color: var(--bg-secondary) !important;
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .table-cards td {
+    background-color: transparent !important;
+    color: var(--text-primary) !important;
+    border: none !important;
+    border-bottom: 1px solid var(--border-color) !important;
+    position: relative;
+    padding: 0.65rem 1rem !important;
+    min-height: 44px;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    gap: 0.35rem 0.75rem !important;
+    text-align: right;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+  .table-cards td:last-child {
+    border-bottom: 0 !important;
+  }
+  .table-cards td::before {
+    content: attr(data-label);
+    display: inline-block;
+    flex-shrink: 0;
+    font-weight: 600;
+    color: var(--text-tertiary);
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    text-align: left;
+    margin-right: auto;
+  }
+  /* Medium screens (576px - 768px): keep role select compact and right-aligned */
+  .role-assign-wrapper {
+    min-width: 205px;
+    max-width: 235px;
+    width: auto;
+  }
+  .role-assign-select {
+    min-width: 205px;
+    max-width: 235px;
+    width: 100%;
+  }
+
+  /* Small mobile devices (<= 576px, e.g. 344px - 400px phones):
+     Stack wide fields (Email Address & Role Assign) to prevent label collisions */
+  @media (max-width: 576px) {
+    .table-cards td.table-cell-stacked,
+    .table-cards td[data-label="Email Address"],
+    .table-cards td[data-label="Role Assign"],
+    .table-cards td[data-label="Description"] {
+      flex-direction: column !important;
+      align-items: flex-start !important;
+      justify-content: flex-start !important;
+      text-align: left !important;
+      gap: 0.35rem !important;
+      padding-top: 0.65rem !important;
+      padding-bottom: 0.65rem !important;
+    }
+    .table-cards td.table-cell-stacked::before,
+    .table-cards td[data-label="Email Address"]::before,
+    .table-cards td[data-label="Role Assign"]::before,
+    .table-cards td[data-label="Description"]::before {
+      width: 100% !important;
+      margin-bottom: 0.15rem;
+    }
+    .table-cards td.table-cell-stacked > *,
+    .table-cards td[data-label="Email Address"] > *,
+    .table-cards td[data-label="Role Assign"] > *,
+    .table-cards td[data-label="Description"] > * {
+      width: 100% !important;
+      max-width: 100% !important;
+      text-align: left !important;
+    }
+    .role-assign-wrapper {
+      min-width: 0 !important;
+      max-width: 100% !important;
+      width: 100% !important;
+    }
+    .role-assign-select {
+      min-width: 0 !important;
+      max-width: 100% !important;
+      width: 100% !important;
+    }
+  }
+  /* "No records found" row: centred, icon above text, no label column */
+  .table-cards td.table-empty-cell {
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    text-align: center !important;
+  }
+  .table-cards td.table-empty-cell::before {
+    content: none !important;
+  }
+  /* The rows are now their own bordered cards, so drop any outer table border */
+  .table.table-cards { border: 0 !important; }
+  .table-cards tr:last-child { margin-bottom: 0; }
+}
+
+/* Media never wider than its container */
+img, video, canvas, svg {
+  max-width: 100%;
+}
+
+/* Small phones */
+@media (max-width: 480px) {
+  .container-fluid {
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+  }
+  .glass-card {
+    padding: 0.85rem;
+  }
+  h2 { font-size: 1.3rem; }
+  h4 { font-size: 1.1rem; }
+  .fs-4 { font-size: 1.2rem !important; }
+  .modal-body {
+    padding: 1rem !important;
+  }
+  .modal-footer {
+    flex-wrap: wrap;
+  }
+  .modal-footer > .btn,
+  .modal-footer > button {
+    flex: 1 1 auto;
+  }
+}
+
+/* Tablets: tighter page padding so content gets more room next to the sidebar */
+@media (min-width: 769px) and (max-width: 1199px) {
+  .container-fluid.px-4 {
+    padding-left: 1.25rem !important;
+    padding-right: 1.25rem !important;
+  }
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.custom-scrollbar::-webkit-scrollbar { width: 8px; }
+.custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 4px; }
+.custom-scrollbar::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 4px; }
+.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #a8a8a8; }
+
+/* Status filter pills: compact at every width; one line, wrapping only below 655px if still needed */
+.status-filter-group { display: flex; flex-wrap: nowrap; gap: 0.35rem; }
+.status-filter-group .btn { font-size: 0.7rem; padding: 0.2rem 0.6rem !important; min-height: 0; /* skip the 44px touch height used for other buttons at ≤768px */ }
+@media (min-width: 769px) {
+  .status-filter-group { gap: 0.5rem; }
+  .status-filter-group .btn { font-size: 0.8rem; padding: 0.4rem 1rem !important; }
+}
+@media (max-width: 654px) {
+  .status-filter-group { flex-wrap: wrap; }
+}
+
+/* Light background on hover for clickable rows/headers (pointer devices only, see below) */
+@media (hover: hover) {
+  .hover-bg-light:hover { background-color: var(--bs-light) !important; }
+  [data-theme='dark'] .hover-bg-light:hover { background-color: var(--bg-tertiary) !important; }
+}
+
+/* Touch screens have no real hover: a tap leaves :hover applied until the next tap elsewhere,
+   so buttons, cards and rows looked "frozen" in their hover look. Keep the normal look there. */
+@media (hover: none) {
+  .btn:hover:not(:active):not(.active):not(.show) {
+    color: var(--bs-btn-color);
+    background-color: var(--bs-btn-bg);
+    border-color: var(--bs-btn-border-color);
+  }
+  .hover-lift:hover,
+  .btn-premium:hover,
+  .btn-premium-danger:hover { transform: none; }
+  .hover-lift:hover { box-shadow: none; }
+  .btn-premium:hover { background-color: var(--primary); }
+  .btn-premium-danger:hover { background-color: var(--danger); }
+  .btn-action-icon:hover { background-color: transparent !important; transform: none; box-shadow: none; }
+  .sidebar-link:not(.active):hover { background-color: transparent; color: var(--text-secondary); }
+  .table-hover > tbody > tr:hover > * { --bs-table-bg-state: transparent; }
+}
+
+/* Installation Projects action buttons: smaller on phones so all of them fit on one line */
+@media (max-width: 768px) {
+  .project-actions { gap: 0.35rem !important; }
+  .project-actions .btn {
+    min-height: 0;
+    font-size: 0.72rem;
+    padding: 0.25rem 0.6rem !important;
+  }
+  .project-actions .btn svg { width: 12px; height: 12px; }
+}
+
+/* Inventory → Inward New Item modal: form + 300px pricing panel side by side,
+   stacked into one scrolling column on narrow screens so the form keeps full width */
+.inward-body { display: flex; flex: 1; min-height: 0; overflow-y: auto; }
+.inward-main { flex: 1 1 0; min-width: 0; overflow-y: auto; border-right: 1px solid #e9ecef; }
+.inward-side { flex: 0 0 300px; overflow-y: auto; background: #f8f9fb; }
+.excel-upload-btn { min-height: 0; } /* keep the small Excel upload button the same height at every width (skips the 44px touch height) */
+@media (max-width: 680px) {
+  .inward-body { flex-direction: column; }
+  .inward-main, .inward-side { flex: none; overflow: visible; }
+  .inward-main { border-right: 0; border-bottom: 1px solid #e9ecef; }
+}
+
+/* Toolbars that stack into full-width rows on small phones (Device Assignments → Assigned Devices) */
+@media (max-width: 476px) {
+  .stack-toolbar {
+    flex-direction: column;
+    align-items: stretch !important;
+    width: 100%;
+    margin-left: 0 !important;
+    gap: 0.5rem !important;
+  }
+  .stack-toolbar > * { width: 100%; max-width: none !important; min-width: 0 !important; }
+  .stack-toolbar > .view-toggle > .btn { flex: 1 1 0; width: auto !important; }
+  .stack-toolbar > .btn { justify-content: center; }
+}
+
+/* Device Assignments → Pending Assignments toolbar on small phones:
+   view toggle and search on their own rows, the two dropdowns side by side, export full width */
+@media (max-width: 476px) {
+  .pending-toolbar { display: grid !important; grid-template-columns: 1fr 1fr; width: 100%; margin-left: 0 !important; }
+  .pending-toolbar > .btn-group,
+  .pending-toolbar > .input-group { grid-column: 1 / -1; max-width: none !important; }
+  .pending-toolbar > .btn-group > .btn { flex: 1 1 0; justify-content: center; }
+  .pending-toolbar-filters { display: contents !important; }
+  .pending-toolbar-filters .form-select { min-width: 0 !important; }
+  .pending-toolbar-filters .btn { grid-column: 1 / -1; justify-content: center; }
+}
+
+/* Invoices / Proformas list: sort pill + search box. Side by side on wide screens,
+   each on its own full-width row on phones */
+.invoice-sort { height: 42px; min-width: 250px; flex: 0 0 auto; }
+.invoice-search { min-width: 250px; }
+@media (max-width: 576px) {
+  .invoice-list-controls { width: 100%; }
+  .invoice-sort, .invoice-search { flex: 1 1 100%; min-width: 0; }
+}
+
+/* Text cursor stays clearly visible in every input (incl. react-select search inputs) */
+input, textarea { caret-color: var(--primary); }
+
+/* Invoice detail summary strips (StatBar in InvoiceDetail.jsx): 4 tiles across from md, 2 per row below */
+.stat-bar { padding: 1rem 1.25rem; border-radius: 12px; }
+.stat-bar .stat-item { padding: 0 1rem; }
+.stat-bar .stat-item:first-child { padding-left: 0; }
+.stat-bar .stat-item:last-child { padding-right: 0; }
+.stat-bar .stat-item:not(:last-child) { border-right: 1px solid var(--border-color); }
+.stat-bar .stat-icon {
+  width: 42px; height: 42px; flex-shrink: 0; margin-right: 1rem;
+  display: flex; align-items: center; justify-content: center;
+}
+.stat-bar .stat-body { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; } /* long amounts/names wrap instead of clipping */
+.stat-bar .stat-value { font-size: 1.1rem; line-height: 1.3; }
+.stat-bar .stat-value-sm { font-size: 0.92rem; }
+@media (max-width: 767.98px) {
+  .stat-bar { padding: 0.85rem; }
+  .stat-bar > .row { row-gap: 0.85rem; }
+  .stat-bar .stat-item:nth-child(odd) { padding: 0 0.6rem 0 0; }
+  .stat-bar .stat-item:nth-child(even) { padding: 0 0 0 0.6rem; border-right: 0; }
+  .stat-bar .stat-icon { width: 34px; height: 34px; margin-right: 0.6rem; }
+  .stat-bar .stat-icon svg { width: 17px; height: 17px; }
+  .stat-bar .stat-value { font-size: 0.98rem; }
+  .stat-bar .stat-value-sm { font-size: 0.86rem; }
+}
+/* Small phones: icon above the text so the value gets the tile's full width */
+@media (max-width: 400px) {
+  .stat-bar .stat-item > .d-flex { flex-direction: column; align-items: flex-start !important; gap: 0.4rem; }
+  .stat-bar .stat-icon { width: 30px; height: 30px; margin-right: 0; }
+  .stat-bar .stat-icon svg { width: 15px; height: 15px; }
+  .stat-bar .stat-value { font-size: 0.92rem; }
+}
+
+/* Invoice detail tab strip: scrolls sideways without a visible scrollbar, tighter spacing on phones */
+.detail-tabs { gap: 32px; scrollbar-width: none; }
+.detail-tabs::-webkit-scrollbar { display: none; }
+
+/* Invoice → Installation projects toolbar */
+.installation-filters .installation-search input { width: 200px; }
+.installation-filters .installation-status-filter { width: 130px; }
+
+/* Create invoice → inventory item options: name, then price + stock on one line */
+.item-option-name { min-width: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 576px) {
+  /* Invoices page View / Create switch: one full-width row of two equal buttons */
+  .btn-group.page-switch { width: 100%; flex-wrap: nowrap; }
+  .page-switch > .btn {
+    flex: 1 1 0;
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+  .page-switch > .btn svg { flex-shrink: 0; margin-right: 0.35rem !important; }
+
+  .detail-tabs { gap: 1.25rem; }
+  .detail-tabs > .btn { font-size: 0.85rem !important; }
+
+  .installation-filters { width: 100%; }
+  .installation-filters .installation-search { flex: 1 1 140px; min-width: 0; }
+  .installation-filters .installation-search input { width: 100%; }
+  .installation-filters .installation-status-filter { flex: 0 1 125px; }
+  .installation-filters .installation-hint { display: none !important; }
+
+  .item-option { flex-direction: column; align-items: flex-start !important; gap: 0.2rem !important; }
+
+  /* Create invoice: nested cards/panels use 1rem padding so form fields keep usable width */
+  .create-invoice .p-4 { padding: 1rem !important; }
+  .create-invoice .px-4 { padding-left: 1rem !important; padding-right: 1rem !important; }
+  .add-item-actions > .btn:last-child { flex: 1 1 auto; }
+}
+@media (max-width: 360px) {
+  .page-switch > .btn { font-size: 0.78rem; padding: 0.5rem 0.35rem; }
+}
+
+/* Exact 60 / 40 split columns on extra-large screens (Bootstrap's 12-col grid has no 60%) */
+@media (min-width: 1200px) {
+  .col-xl-60 { flex: 0 0 auto; width: 60%; }
+  .col-xl-40 { flex: 0 0 auto; width: 40%; }
+}
+
+/* ─── Notifications dropdown (Navbar) ─────────────────────────────────────── */
+.notification-dropdown {
+  width: 360px;
+  z-index: 1040;
+  display: flex;
+  flex-direction: column;
+  max-height: min(460px, 75vh);
+  overflow: hidden;
+  background-color: var(--bg-secondary);
+  color: var(--text-primary);
+  border-color: var(--border-color) !important;
+  animation: notification-pop 0.16s ease-out;
+}
+@keyframes notification-pop {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.notification-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.85rem 1rem 0.6rem;
+  font-size: 0.95rem;
+}
+.notification-count {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  color: var(--primary);
+  background-color: var(--primary-light);
+}
+.notification-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 1rem 0.6rem;
+  border-bottom: 1px solid var(--border-color);
+}
+.notification-text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--primary);
+  transition: background-color 0.15s ease;
+}
+.notification-text-btn:hover:not(:disabled) { background-color: var(--primary-light); }
+.notification-text-btn-danger { color: var(--danger); }
+.notification-text-btn-danger:hover:not(:disabled) { background-color: var(--danger-light); }
+.notification-text-btn:disabled { opacity: 0.6; }
+.notification-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-tertiary);
+  transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+.notification-icon-btn:hover:not(:disabled) {
+  background-color: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+.notification-list {
+  overflow-y: auto;
+  padding: 0.35rem;
+}
+.notification-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.7rem 0.65rem;
+  border-radius: 10px;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+.notification-item + .notification-item { margin-top: 2px; }
+.notification-item:hover {
+  background-color: var(--bg-tertiary);
+  transform: translateX(2px);
+}
+/* Unread: tinted background with an accent bar on the left */
+.notification-item.is-unread { background-color: var(--primary-light); }
+.notification-item.is-unread::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.7rem;
+  bottom: 0.7rem;
+  width: 3px;
+  border-radius: 3px;
+  background-color: var(--primary);
+}
+.notification-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.notification-item-icon.tone-primary { color: var(--primary); background-color: var(--primary-light); }
+.notification-item-icon.tone-success { color: var(--success); background-color: var(--success-light); }
+.notification-item-icon.tone-info { color: var(--info); background-color: var(--info-light); }
+.notification-item-icon.tone-warning { color: var(--warning); background-color: var(--warning-light); }
+.notification-item-icon.tone-danger { color: var(--danger); background-color: var(--danger-light); }
+.notification-item-body {
+  flex: 1;
+  min-width: 0;
+}
+.notification-item-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.notification-item-message {
+  margin-top: 0.15rem;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.notification-item-time {
+  margin-top: 0.3rem;
+  font-size: 0.7rem;
+  color: var(--text-tertiary);
+}
+/* With a mouse, the clear button appears on hover; touch screens always show it */
+@media (hover: hover) {
+  .notification-item .notification-dismiss { opacity: 0; }
+  .notification-item:hover .notification-dismiss,
+  .notification-item .notification-dismiss:focus-visible,
+  .notification-item .notification-dismiss:disabled { opacity: 1; }
+}
+.notification-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+.notification-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 0.4rem;
+  border-radius: 50%;
+  color: var(--primary);
+  background-color: var(--primary-light);
+}
+@media (prefers-reduced-motion: reduce) {
+  .notification-dropdown { animation: none; }
+  .notification-item:hover { transform: none; }
+}

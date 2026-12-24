@@ -1,0 +1,39 @@
+{
+  "name": "subscription-portal-backend",
+  "version": "1.0.0",
+  "description": "Sales & Subscription Management Portal Backend Service",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js",
+    "gcp-build": "node node_modules/puppeteer/install.mjs"
+  },
+  "keywords": [
+    "firebase",
+    "cloud-functions",
+    "subscription-management"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@google-cloud/storage": "^7.21.0",
+    "axios": "^1.19.0",
+    "bcrypt": "^6.0.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dotenv": "^17.3.1",
+    "express": "^4.19.2",
+    "googleapis": "^173.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.2.0",
+    "mysql2": "^3.18.0",
+    "nodemailer": "^9.0.5",
+    "pdf-lib": "^1.17.1",
+    "puppeteer": "^25.9.0",
+    "redis": "^5.11.0",
+    "uuid": "^13.0.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}

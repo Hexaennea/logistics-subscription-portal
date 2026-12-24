@@ -1,0 +1,30 @@
+# Passwords and secret keys: NEVER upload
+.env
+.env.*
+!.env.example
+serviceAccount.json
+*.pem
+*.key
+
+# Installed packages
+node_modules/
+
+# Browser downloaded by Puppeteer (large)
+.cache/
+
+# Invoices created by the backend (customer data)
+public/invoices/
+
+# Old recovery files
+recovered*.txt
+
+# Logs
+logs/
+*.log
+
+# Editor and system files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
