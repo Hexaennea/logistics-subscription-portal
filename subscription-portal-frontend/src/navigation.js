@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Package, Users, CreditCard, UserSquare2, History, Contact, Box,
-  FileText, ReceiptText, Smartphone, ClipboardList, ClipboardCheck, Wrench, Code, Layers, Cpu
+  FileText, ReceiptText, Smartphone, HardHat, Settings, Boxes, ClipboardList, ClipboardCheck, Wrench, Code, Layers, Cpu
 } from 'lucide-react';
 
 // Roles that can open the Customer Dashboard (the backend enforces the same list)
@@ -8,6 +8,8 @@ export const CUSTOMER_DASHBOARD_ROLES = ['Super Admin', 'Support Team', 'Sales A
 
 // Sidebar menu, also used for the page name in the top bar.
 // permission: an array means the user needs ANY one of them.
+// roleLabels: a different name for some roles.
+// badge: a count from GET /projects/counts shown beside the name.
 export const navigation = [
   {
     title: 'Overview',
@@ -19,9 +21,9 @@ export const navigation = [
     title: 'Sales',
     items: [
       { path: '/customers', label: 'Customers', icon: Users, permission: 'customers.view' },
-      { path: '/purchases', label: 'Purchases & Renewals', icon: CreditCard, permission: 'purchases.view' },
-      { path: '/plans', label: 'Subscription Plans', icon: Package, permission: 'plans.view' },
       { path: '/customer-users', label: 'Subscriptions', icon: Contact, permission: 'customers.view' },
+      { path: '/plans', label: 'Subscription Plans', icon: Package, permission: 'plans.view' },
+      { path: '/purchases', label: 'Purchases & Renewals', icon: CreditCard, permission: 'purchases.view' },
       { path: '/device-app-users', label: 'Device App Logins', icon: Smartphone, permission: 'devices.view' },
     ],
   },
@@ -35,10 +37,16 @@ export const navigation = [
   {
     title: 'Operations',
     items: [
-      { path: '/projects', label: 'Tickets', icon: ClipboardList, permission: 'projects.view' },
-      { path: '/tickets-review', label: 'Tickets Review', icon: ClipboardCheck, permission: 'projects.view' },
+      { path: '/projects', label: 'Installation Projects', roleLabels: { 'Project Coordinator': 'Tickets', Technician: 'Tickets' }, icon: ClipboardList, permission: 'projects.view', badge: 'needs_technician' },
+      { path: '/tickets-review', label: 'Tickets Review', icon: ClipboardCheck, permission: 'projects.view', badge: 'in_review' },
       { path: '/technician-board', label: 'Technician Board', icon: Wrench, permission: 'projects.technician', hideForRoles: ['Developer'] },
       { path: '/developer-board', label: 'Developer Board', icon: Code, hideForRoles: ['Support Team', 'Technician', 'Project Coordinator'] },
+    ],
+  },
+  {
+    title: 'Staff',
+    items: [
+      { path: '/technicians', label: 'Technicians', icon: HardHat, permission: 'users.view', hideForRoles: ['Technician'] },
     ],
   },
   {
@@ -46,7 +54,7 @@ export const navigation = [
     items: [
       { path: '/inventory', label: 'Inventory', icon: Box, permission: 'devices.view' },
       { path: '/kits', label: 'Kits / Packages', icon: Layers, permission: 'devices.view' },
-      { path: '/devices', label: 'Device Assignments', icon: Cpu, permission: 'devices.view', hideForRoles: ['Support Team'] },
+      { path: '/devices', label: 'Device Assignments', icon: Cpu, permission: 'devices.view', hideForRoles: ['Support Team', 'Project Coordinator'] },
     ],
   },
   {
@@ -58,9 +66,19 @@ export const navigation = [
   },
 ];
 
+// Technicians get their own phone layout with these three tabs instead of the sidebar
+export const TECHNICIAN_ROLE = 'Technician';
+export const technicianNavigation = [
+  { path: '/my-tickets', label: 'My Tickets', icon: ClipboardList },
+  { path: '/my-inventory', label: 'Inventory', icon: Boxes },
+  { path: '/settings', label: 'Settings', icon: Settings },
+];
+
+export const labelFor = (item, role) => item?.roleLabels?.[role] || item?.label || '';
+
 // Name of the open page; sub-pages (/invoices/12) use their list's name
-export function getPageTitle(pathname) {
-  return navigation
-    .flatMap(group => group.items)
-    .find(item => pathname === item.path || pathname.startsWith(`${item.path}/`))?.label || '';
+export function getPageTitle(pathname, role) {
+  const page = [...navigation.flatMap(group => group.items), ...technicianNavigation]
+    .find(item => pathname === item.path || pathname.startsWith(`${item.path}/`));
+  return labelFor(page, role);
 }

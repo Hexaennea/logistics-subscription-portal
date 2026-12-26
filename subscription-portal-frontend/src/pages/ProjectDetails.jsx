@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import axios from 'axios';
 import { API_URL } from '../config';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../App';
 import { CheckSquare, UploadCloud, MessageSquare, Clock, User, CheckCircle, AlertCircle, X, Download, Image as ImageIcon, Wrench, ArrowLeft, Trash2, Paperclip, Search, Settings, ChevronDown, ChevronUp, Lock } from 'lucide-react';
 import { showAlert, showConfirm, showToast } from '../utils/alerts';
@@ -14,6 +14,8 @@ import { etaError, todayInputMin } from '../utils/validation';
 import { parseCalibrationFile, CALIBRATION_FILE_ACCEPT } from '../utils/parseCalibrationFile';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import SkeletonLoader from '../components/SkeletonLoader';
+import { Photos, Steps } from '../components/TicketPanel';
+import { buildSteps } from './technician/jobHelpers';
 
 // Chat attachment helpers. Stored files are named "<uuid>_<original name>"; signed URLs add a query string.
 const CHAT_MAX_FILE_MB = 10;
@@ -787,7 +789,7 @@ export default function ProjectDetails() {
           <h3 className="fw-extrabold text-primary mb-0 text-break flex-grow-1" style={{ minWidth: 0 }}>{project.customer_name}</h3>
           <div className="d-flex flex-wrap justify-content-end column-gap-3 row-gap-1 text-muted small fw-medium flex-shrink-0">
             <span className="d-none d-md-flex align-items-center gap-1"><User size={16} /> Coordinator: {project.coordinator_name}</span>
-            <span className="d-flex align-items-center gap-1"><Wrench size={16} /> Tech: {project.technician_name}</span>
+            <span className="d-flex align-items-center gap-1"><Wrench size={16} /> Tech: {project.technician_name || 'Unassigned'}</span>
           </div>
         </div>
 
@@ -923,7 +925,11 @@ export default function ProjectDetails() {
               {loading ? <span className="spinner-border spinner-border-sm" /> : <Wrench size={18} />} Start Installation
             </button>
           )}
-          {isTechnician && ['In Progress', 'Changes Requested'].includes(project.status) && (
+          {/* The step-by-step checklist is filled in and submitted on the job's own screen */}
+          {isTechnician && project.step_checklist && ['In Progress', 'Changes Requested'].includes(project.status) && (
+            <Link className="btn btn-primary fw-semibold" to={`/my-tickets?ticket=${project.id}`}>Open the checklist</Link>
+          )}
+          {isTechnician && !project.step_checklist && ['In Progress', 'Changes Requested'].includes(project.status) && (
             <div className="d-flex flex-column flex-md-row align-items-stretch align-items-md-center gap-2 gap-md-3 w-100">
               {(() => {
                 const hasProofs = project.files?.length > 0;
@@ -1009,7 +1015,10 @@ export default function ProjectDetails() {
         )}
 
         {/* CHECKLIST */}
-        {activeTab === 'checklist' && (
+        {activeTab === 'checklist' && project.step_checklist && (
+          <div className="d-grid gap-3"><Steps job={project} steps={buildSteps(project)} /><Photos job={project} steps={buildSteps(project)} /></div>
+        )}
+        {activeTab === 'checklist' && !project.step_checklist && (
           <div>
             <h5 className="fw-bold mb-4">Installation Checklist</h5>
             {installationNotStarted && renderNotStartedNotice('the checklist')}

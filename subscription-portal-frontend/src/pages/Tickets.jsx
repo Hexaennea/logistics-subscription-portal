@@ -1,0 +1,232 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import axios from 'axios';
+import { ChevronLeft, ChevronRight, MessageCircle, Search } from 'lucide-react';
+import { API_URL } from '../config';
+import { useAuth } from '../App';
+import InvoicePanel from '../components/InvoicePanel';
+import TicketPanel from '../components/TicketPanel';
+import StatusBadge from '../components/TicketStatusBadge';
+import SkeletonLoader from '../components/SkeletonLoader';
+import { STATUSES, TYPES, statusOf, typeOf } from '../utils/tickets';
+import '../tickets.css';
+
+const PAGE_SIZE = 20;
+
+const time = (value) => {
+  const t = value ? new Date(value).getTime() : NaN;
+  return Number.isNaN(t) ? null : t;
+};
+const SORTS = {
+  newest: { label: 'Newest first', compare: (a, b) => (time(b.created) || 0) - (time(a.created) || 0) },
+  oldest: { label: 'Oldest first', compare: (a, b) => (time(a.created) || 0) - (time(b.created) || 0) },
+  due: { label: 'Due soonest', compare: (a, b) => (time(a.due) ?? Infinity) - (time(b.due) ?? Infinity) || 0 }
+};
+
+const formatDate = (value) => (time(value) === null ? '—'
+  : new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }));
+
+// "GPS Tracker, SIM" → the device models, without the SIM that comes with them
+const modelsOf = (names) => {
+  const all = String(names || '').split(', ').filter(Boolean);
+  const devices = all.filter(name => !/\bsim\b/i.test(name));
+  return devices.length ? devices : all;
+};
+
+// A ticket already given to (or rejected by) a technician
+const fromProject = (p) => ({
+  key: `ticket-${p.id}`, to: `/projects/${p.id}`, code: p.assignment_id || '—', type: typeOf(p), status: statusOf(p),
+  vehicle: p.truck_number, models: modelsOf(p.device_names), customer: p.customer_name, address: p.customer_address,
+  assignee: p.technician_name, created: p.created_at, due: p.eta, unread: Number(p.unread_count) || 0
+});
+
+// An invoice whose devices or service work have no ticket yet. Until its order is confirmed
+// (by the admin) nothing can be raised. `invoice` opens the invoice's panel.
+const fromInvoice = (inv) => {
+  const customer = inv.company_name || inv.client_name;
+  const confirmed = Number(inv.order_confirmation) === 1;
+  const base = {
+    code: inv.invoice_number, status: confirmed ? 'needs_technician' : 'unconfirmed', customer, address: inv.customer_address,
+    created: inv.created_at, due: inv.estimated_completion_date, unread: 0, toRaise: true, invoice: inv
+  };
+  const rows = [];
+  const devicesLeft = Number(inv.total_devices) - Number(inv.assigned_devices);
+  if (devicesLeft > 0) {
+    rows.push({
+      ...base, key: `devices-${inv.id}`, type: 'installation', count: devicesLeft, models: modelsOf(inv.device_names),
+      note: `${devicesLeft} ${devicesLeft === 1 ? 'device' : 'devices'} to assign`
+    });
+  }
+  if (inv.service_items && (inv.coordinator_status || 'pending') === 'pending') {
+    rows.push({
+      ...base, key: `service-${inv.id}`, type: 'service', count: Number(inv.service_devices) || 1, models: [inv.service_items],
+      note: 'Service work'
+    });
+  }
+  return rows;
+};
+
+// 1 … 4 5 [6] 7 8 … 20
+const pageItems = (page, total) => {
+  const pages = [...new Set([1, total, page - 1, page, page + 1])].filter(p => p >= 1 && p <= total).sort((a, b) => a - b);
+  return pages.flatMap((p, i) => (i > 0 && p - pages[i - 1] > 1 ? [`gap-${p}`, p] : [p]));
+};
+
+/**
+ * Tickets of the Project Coordinator: their installation and service jobs. Invoices the admin
+ * assigned to them with devices still to fit are listed too. Every row opens in the panel on the right.
+ */
+export default function Tickets() {
+  const { checkPermission } = useAuth();
+  const navigate = useNavigate();
+  const { id: openTicket } = useParams(); // /projects/:id opens the ticket's panel over the list
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [filters, setFilters] = useState({ search: '', status: '', type: '', model: '', place: '', sort: 'newest' });
+  const [page, setPage] = useState(1);
+  const [openInvoice, setOpenInvoice] = useState(null); // a row to raise, shown in the invoice panel
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const headers = { Authorization: `Bearer ${localStorage.getItem('portal_token')}` };
+      const [projects, invoices] = await Promise.all([
+        axios.get(`${API_URL}/projects`, { headers, params: { include_cancelled: 1 } }),
+        axios.get(`${API_URL}/invoices/pending-assignments`, { headers })
+      ]);
+      setRows([...(projects.data || []).map(fromProject), ...(invoices.data || []).flatMap(fromInvoice)]);
+      setError('');
+    } catch (err) {
+      setError(err.response?.data?.message || err.response?.data?.error || 'Failed to load tickets');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const setFilter = (name) => (e) => {
+    setFilters(prev => ({ ...prev, [name]: e.target.value }));
+    setPage(1);
+  };
+
+  const models = useMemo(() => [...new Set(rows.flatMap(r => (r.type === 'installation' ? r.models : [])))].sort(), [rows]);
+
+  const search = filters.search.trim().toLowerCase();
+  const place = filters.place.trim().toLowerCase();
+  const has = (value, term) => String(value || '').toLowerCase().includes(term);
+  const visible = rows
+    .filter(r => (!filters.status || r.status === filters.status)
+      && (!filters.type || r.type === filters.type)
+      && (!filters.model || r.models.includes(filters.model))
+      && (!place || has(r.address, place))
+      && (!search || [r.vehicle, r.code, r.customer, r.assignee].some(v => has(v, search))))
+    .sort(SORTS[filters.sort].compare);
+  const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  const shown = visible.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+
+  const canRaise = checkPermission('devices.create');
+  const open = (row) => (row.toRaise ? setOpenInvoice(row) : navigate(row.to));
+  const code = (row) => (row.toRaise
+    ? <button type="button" className="tk-code">{row.code}</button> // the row's click opens it
+    : <Link to={row.to} className="tk-code" onClick={e => e.stopPropagation()}>{row.code}</Link>);
+  const vehicle = (row) => (
+    <>
+      {row.vehicle || <span className="tk-muted">{row.note || 'No vehicle'}</span>}
+      {row.unread > 0 && <span className="tk-unread" title={`${row.unread} unread messages`}><MessageCircle size={11} /> {row.unread}</span>}
+    </>
+  );
+  const assignee = (row) => row.assignee || <span className="tk-muted">Nobody yet</span>;
+
+  if (loading && rows.length === 0) return <SkeletonLoader type="page" rows={8} cols={7} />;
+
+  return (
+    <div className="container-fluid py-4">
+      <div className="tk-filters">
+        <div className="tk-search">
+          <Search size={16} />
+          <input className="form-control" value={filters.search} onChange={setFilter('search')} placeholder="Vehicle, invoice, customer or technician" aria-label="Search tickets" />
+        </div>
+        <select className="form-select" value={filters.status} onChange={setFilter('status')} aria-label="Status">
+          <option value="">All statuses</option>
+          {Object.entries(STATUSES).map(([key, s]) => <option key={key} value={key}>{s.label}</option>)}
+        </select>
+        <select className="form-select" value={filters.type} onChange={setFilter('type')} aria-label="Job type">
+          <option value="">All job types</option>
+          {Object.entries(TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+        <select className="form-select" value={filters.model} onChange={setFilter('model')} aria-label="Device model">
+          <option value="">All device models</option>
+          {models.map(name => <option key={name}>{name}</option>)}
+        </select>
+        <input className="form-control tk-place" value={filters.place} onChange={setFilter('place')} placeholder="Any city" title="Looks in the customer's address" aria-label="City, searched in the customer's address" />
+        <select className="form-select tk-sort" value={filters.sort} onChange={setFilter('sort')} aria-label="Sort">
+          {Object.entries(SORTS).map(([key, s]) => <option key={key} value={key}>{s.label}</option>)}
+        </select>
+      </div>
+
+      <div className="tk-card">
+        {error ? (
+          <div className="tk-empty" role="alert">
+            <p className="text-danger">{error}</p>
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={load} disabled={loading}>Try again</button>
+          </div>
+        ) : shown.length === 0 ? (
+          <div className="tk-empty">No tickets match these filters.</div>
+        ) : (
+          <>
+            <div className="tk-scroll">
+              <table className="tk-table">
+                <thead><tr><th>ID</th><th>Vehicle</th><th>Device model</th><th>Status</th><th>Customer</th><th>Assignee</th><th>Created</th><th>Due date</th></tr></thead>
+                <tbody>
+                  {shown.map(row => (
+                    <tr key={row.key} onClick={() => open(row)} className="clickable">
+                      <td>{code(row)}</td>
+                      <td className="tk-vehicle">{vehicle(row)}</td>
+                      <td><span className="tk-clip" title={row.models.join(', ')}>{row.models.join(', ') || '—'}</span></td>
+                      <td><StatusBadge row={row} /></td>
+                      <td><span className="tk-clip" title={row.customer}>{row.customer || '—'}</span></td>
+                      <td>{assignee(row)}</td>
+                      <td className="text-nowrap">{formatDate(row.created)}</td>
+                      <td className="text-nowrap">{formatDate(row.due)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ul className="tk-list">
+              {shown.map(row => (
+                <li key={row.key} onClick={() => open(row)}>
+                  <div>{code(row)} · <strong>{vehicle(row)}</strong></div>
+                  <div className="tk-muted text-truncate">{[row.models.join(', '), row.customer].filter(Boolean).join(' · ')}</div>
+                  <StatusBadge row={row} />
+                  <dl>
+                    <div><dt>Assignee</dt><dd>{assignee(row)}</dd></div>
+                    <div><dt>Created</dt><dd>{formatDate(row.created)}</dd></div>
+                    <div><dt>Due</dt><dd>{formatDate(row.due)}</dd></div>
+                  </dl>
+                </li>
+              ))}
+            </ul>
+            <div className="tk-foot">
+              <span><b>{(current - 1) * PAGE_SIZE + 1}–{(current - 1) * PAGE_SIZE + shown.length}</b> of <b>{visible.length}</b> {visible.length === 1 ? 'ticket' : 'tickets'}</span>
+              {pages > 1 && (
+                <nav aria-label="Pages">
+                  <button type="button" onClick={() => setPage(current - 1)} disabled={current === 1} aria-label="Previous page"><ChevronLeft size={16} /></button>
+                  {pageItems(current, pages).map(p => (typeof p === 'number'
+                    ? <button key={p} type="button" className={p === current ? 'active' : ''} aria-current={p === current ? 'page' : undefined} onClick={() => setPage(p)}>{p}</button>
+                    : <span key={p} aria-hidden="true">…</span>))}
+                  <button type="button" onClick={() => setPage(current + 1)} disabled={current === pages} aria-label="Next page"><ChevronRight size={16} /></button>
+                </nav>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+
+      <TicketPanel ticketId={openTicket} onClose={() => navigate('/projects')} onChanged={load} />
+      <InvoicePanel row={openInvoice} canAssign={canRaise} onClose={() => setOpenInvoice(null)} onAssigned={() => { setOpenInvoice(null); load(); }} />
+    </div>
+  );
+}

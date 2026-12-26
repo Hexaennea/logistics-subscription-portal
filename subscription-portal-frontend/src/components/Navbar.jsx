@@ -5,6 +5,7 @@ import {
   Sun,
   Moon,
   Menu,
+  Phone,
   Info,
   X,
   CheckCircle2,
@@ -15,6 +16,7 @@ import {
 import { useAuth, useTheme } from '../App';
 import axios from 'axios';
 import { API_URL } from '../config';
+import { SUPPORT_PHONE } from '../utils/support';
 import { getPageTitle } from '../navigation';
 
 // Icon and colour tone of a notification, by its type
@@ -36,7 +38,9 @@ function formatNotificationTime(value) {
   return `${date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}, ${time}`;
 }
 
-export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut }) {
+// compact: the technicians' dark bar with the logo, notifications and "Call us"; the theme,
+// profile and sign out are on their Settings tab
+export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, compact = false }) {
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { pathname } = useLocation();
@@ -160,6 +164,7 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut }) {
     <header
       className={`navbar-container ${sidebarCollapsed ? 'is-collapsed' : ''}`}
     >
+      {compact ? <img className="navbar-logo" src="/logo/hexigo-logo.svg" alt="Hexigo" /> : (
       <div className="d-flex align-items-center gap-3" style={{ minWidth: 0 }}>
         <button
           type="button"
@@ -169,13 +174,14 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut }) {
         >
           <Menu size={24} />
         </button>
-        <p className="navbar-title">{getPageTitle(pathname)}</p>
+        <p className="navbar-title">{getPageTitle(pathname, user?.role)}</p>
       </div>
+      )}
 
       {/* Utilities */}
       <div className="d-flex align-items-center gap-2 gap-md-3">
         {/* Theme Switcher */}
-        <button
+        {!compact && <button
           type="button"
           className="navbar-icon-btn"
           aria-label="Switch theme"
@@ -183,7 +189,7 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut }) {
           title={theme === 'light' ? 'Dark Mode' : 'Light Mode'}
         >
           {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
-        </button>
+        </button>}
 
         {/* Notifications Icon with Count */}
         <div className="position-relative" ref={notificationRef}>
@@ -288,6 +294,9 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut }) {
         </div>
 
         {/* Profile Dropdown */}
+        {compact ? (
+          <a className="navbar-call" href={`tel:${SUPPORT_PHONE}`}><Phone size={16} /> <span>Call us</span></a>
+        ) : (
         <div className="d-flex align-items-center gap-2 border-start ps-2 ps-md-3">
           <div className="position-relative" ref={profileRef}>
             <button
@@ -341,6 +350,7 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut }) {
             )}
           </div>
         </div>
+        )}
       </div>
 
     </header>

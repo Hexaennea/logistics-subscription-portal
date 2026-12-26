@@ -9,7 +9,7 @@ import Select from '../components/AppSelect';
 import { createPortal } from 'react-dom';
 import { etaError, todayInputMin } from '../utils/validation';
 import { PRODUCT_TYPE_OPTIONS } from '../utils/itemTypes';
-import { showToast } from '../utils/alerts';
+import ServiceAssignModal from '../components/ServiceAssignModal';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import SkeletonLoader from '../components/SkeletonLoader';
 
@@ -41,10 +41,6 @@ export default function Devices() {
   const [showProjectModal, setShowProjectModal] = useState(false);
   // Assign Technician modal for an invoice's service lines
   const [serviceAssign, setServiceAssign] = useState(null);
-  const [serviceForm, setServiceForm] = useState({ technician_id: '', priority: 'Medium', eta: '', remarks: '' });
-  const [serviceError, setServiceError] = useState('');
-  const [serviceSaving, setServiceSaving] = useState(false);
-  const [technicians, setTechnicians] = useState([]);
   const [projectOptions, setProjectOptions] = useState({ customers: [], devices: [], kits: [] });
   const [projectCustomer, setProjectCustomer] = useState(null);
   const [projectItem, setProjectItem] = useState(EMPTY_PROJECT_ITEM);
@@ -682,57 +678,6 @@ export default function Devices() {
     }
   };
 
-  // Service lines carry no devices: the coordinator assigns a technician, which creates a
-  // service project (Installation Projects / Technician Board). Approving it completes the service.
-  const openServiceAssign = async (assignment) => {
-    setServiceAssign(assignment);
-    setServiceForm({ technician_id: '', priority: 'Medium', eta: '', remarks: '' });
-    setServiceError('');
-    if (technicians.length === 0) {
-      try {
-        const res = await axios.get(`${API_URL}/auth/users/assignable`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` }
-        });
-        setTechnicians((res.data || []).filter(u => u.role === 'Technician'));
-      } catch (err) {
-        setServiceError(err.response?.data?.message || 'Failed to load technicians');
-      }
-    }
-  };
-
-  const handleServiceAssign = async (e) => {
-    e.preventDefault();
-    if (!serviceForm.technician_id) {
-      setServiceError('Please select a technician');
-      return;
-    }
-    if (!serviceForm.eta) {
-      setServiceError('Please select the expected date & time');
-      return;
-    }
-    const dateError = etaError(serviceForm.eta);
-    if (dateError) {
-      setServiceError(dateError);
-      return;
-    }
-    setServiceSaving(true);
-    setServiceError('');
-    try {
-      // Same ETA format as the device assignment flow: browser local time → UTC 'YYYY-MM-DD HH:MM:SS'
-      const payload = { ...serviceForm, eta: new Date(serviceForm.eta).toISOString().slice(0, 19).replace('T', ' ') };
-      await axios.post(`${API_URL}/invoices/${serviceAssign.id}/service-project`, payload, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` }
-      });
-      showToast('Technician assigned', `${serviceAssign.invoice_number} is now in Tickets`, 'success');
-      setServiceAssign(null);
-      fetchPendingAssignments();
-    } catch (err) {
-      setServiceError(err.response?.data?.message || 'Failed to assign technician');
-    } finally {
-      setServiceSaving(false);
-    }
-  };
-
   const assignDevicesLink = (assignment) =>
     `/devices/new?invoice=${assignment.invoice_number}&invoiceId=${assignment.id}&customerId=${assignment.customer_id}&customerName=${encodeURIComponent(assignment.company_name || assignment.client_name)}`;
 
@@ -788,7 +733,7 @@ export default function Devices() {
             </Link>
           )}
           {assignment.servicePending && (
-            <button type="button" onClick={() => openServiceAssign(assignment)} className="btn btn-outline-primary btn-sm w-100 rounded-2 fw-bold d-flex align-items-center justify-content-center gap-1 py-1">
+            <button type="button" onClick={() => setServiceAssign(assignment)} className="btn btn-outline-primary btn-sm w-100 rounded-2 fw-bold d-flex align-items-center justify-content-center gap-1 py-1">
               <Plus size={14} /> Assign Technician
             </button>
           )}
@@ -854,7 +799,7 @@ export default function Devices() {
                     </Link>
                   )}
                   {assignment.servicePending && (
-                    <button type="button" onClick={() => openServiceAssign(assignment)} className="btn btn-outline-primary btn-sm rounded-pill px-3 py-1 fw-bold">
+                    <button type="button" onClick={() => setServiceAssign(assignment)} className="btn btn-outline-primary btn-sm rounded-pill px-3 py-1 fw-bold">
                       <Plus size={14} className="me-1" /> Technician
                     </button>
                   )}
@@ -1642,79 +1587,8 @@ export default function Devices() {
       )}
 
       {/* ASSIGN TECHNICIAN FOR SERVICE MODAL */}
-      {serviceAssign && createPortal(
-        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1050 }}>
-          <div className="modal-dialog modal-dialog-centered">
-            <form className="modal-content border-0 rounded-4 shadow-lg modal-content-premium" onSubmit={handleServiceAssign}>
-              <div className="modal-header border-bottom p-4">
-                <h5 className="modal-title fw-extrabold">Assign Technician – {serviceAssign.invoice_number}</h5>
-                <button type="button" className="btn-close" onClick={() => setServiceAssign(null)} disabled={serviceSaving}></button>
-              </div>
-              <div className="modal-body p-4">
-                {serviceError && <div className="alert alert-danger border-0 rounded-3 py-2 px-3 mb-3">{serviceError}</div>}
-
-                <div className="mb-3 p-2 px-3 bg-light rounded-3" style={{ fontSize: '0.85rem' }}>
-                  <div><span className="text-muted">Customer: </span><strong>{serviceAssign.company_name || serviceAssign.client_name}</strong></div>
-                  <div><span className="text-muted">Service: </span><strong>{serviceAssign.service_items}</strong></div>
-                </div>
-
-                <div className="mb-3">
-                  <label className="form-label small fw-semibold mb-1">Technician <span className="text-danger">*</span></label>
-                  <Select
-                    options={technicians.map(t => ({ value: t.id, label: t.name }))}
-                    value={technicians.filter(t => t.id === serviceForm.technician_id).map(t => ({ value: t.id, label: t.name }))[0] || null}
-                    onChange={(opt) => setServiceForm(prev => ({ ...prev, technician_id: opt ? opt.value : '' }))}
-                    placeholder="Select Technician..."
-                    noOptionsMessage={() => 'No active technicians found'}
-                    isClearable
-                    menuPortalTarget={document.body}
-                    styles={selectMenuStyles}
-                  />
-                </div>
-
-                <div className="row g-3 mb-3">
-                  <div className="col-md-6">
-                    <label className="form-label small fw-semibold mb-1">Priority</label>
-                    <Select
-                      options={['Low', 'Medium', 'High', 'Critical'].map(p => ({ value: p, label: p }))}
-                      value={{ value: serviceForm.priority, label: serviceForm.priority }}
-                      onChange={(opt) => setServiceForm(prev => ({ ...prev, priority: opt.value }))}
-                      menuPortalTarget={document.body}
-                      styles={selectMenuStyles}
-                    />
-                  </div>
-                  <div className="col-md-6">
-                    <label className="form-label small fw-semibold mb-1">Expected Date & Time <span className="text-danger">*</span></label>
-                    <input
-                      type="datetime-local"
-                      className="form-control form-control-premium"
-                      min={todayInputMin()}
-                      value={serviceForm.eta}
-                      onChange={(e) => setServiceForm(prev => ({ ...prev, eta: e.target.value }))}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="form-label small fw-semibold mb-1">Remarks / Instructions for Technician</label>
-                  <textarea
-                    className="form-control form-control-premium"
-                    rows={3}
-                    value={serviceForm.remarks}
-                    onChange={(e) => setServiceForm(prev => ({ ...prev, remarks: e.target.value }))}
-                  />
-                </div>
-              </div>
-              <div className="modal-footer border-top p-3">
-                <button type="button" className="btn btn-outline-secondary rounded-pill px-4" onClick={() => setServiceAssign(null)} disabled={serviceSaving}>Cancel</button>
-                <button type="submit" className="btn btn-primary rounded-pill px-4 fw-bold" disabled={serviceSaving || !serviceForm.technician_id}>
-                  {serviceSaving ? 'Assigning...' : 'Assign Technician'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>,
-        document.body
+      {serviceAssign && (
+        <ServiceAssignModal invoice={serviceAssign} onClose={() => setServiceAssign(null)} onAssigned={() => { setServiceAssign(null); fetchPendingAssignments(); }} />
       )}
 
       {/* ADD DEVICE TYPE MODAL */}

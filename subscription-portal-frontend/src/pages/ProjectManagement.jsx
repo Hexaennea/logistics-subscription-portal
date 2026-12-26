@@ -5,6 +5,7 @@ import { API_URL } from '../config';
 import { Link } from 'react-router-dom';
 import { ClipboardList, ClipboardCheck, Clock, Search, Filter, MessageCircle, Trash2, CheckCircle, XCircle } from 'lucide-react';
 import SkeletonLoader from '../components/SkeletonLoader';
+import TicketPanel from '../components/TicketPanel';
 
 const BELOW_LAPTOP_QUERY = '(max-width: 991.98px)';
 
@@ -38,10 +39,16 @@ const CONFIRM_ACTIONS = {
   }
 };
 
-// reviewOnly: the Tickets Review page, with only the jobs technicians submitted for approval
-export default function ProjectManagement({ reviewOnly = false }) {
+const ONGOING_STATUSES = ['Assigned', 'Accepted', 'In Progress', 'Changes Requested'];
+
+// reviewOnly: the Tickets Review page, with only the jobs technicians submitted for approval.
+// withOngoing (the Project Coordinator's page): also lists the jobs technicians are still working on,
+// below the submitted ones, and opens a job in the ticket panel
+export default function ProjectManagement({ reviewOnly = false, withOngoing = false }) {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [openTicket, setOpenTicket] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [deletingId, setDeletingId] = useState(null);
@@ -65,8 +72,10 @@ export default function ProjectManagement({ reviewOnly = false }) {
         headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` }
       });
       setProjects(res.data);
+      setLoadError('');
     } catch (err) {
       console.error(err);
+      setLoadError(err.response?.data?.error || 'Failed to load tickets');
     } finally {
       setLoading(false);
     }
@@ -120,6 +129,7 @@ export default function ProjectManagement({ reviewOnly = false }) {
     }
   };
 
+  const inReview = (p) => p.status === 'Waiting Approval';
   const filteredProjects = projects.filter(p => {
     const searchLower = searchTerm.toLowerCase();
     const matchSearch = p.customer_name?.toLowerCase().includes(searchLower) ||
@@ -127,9 +137,13 @@ export default function ProjectManagement({ reviewOnly = false }) {
       p.truck_number?.toLowerCase().includes(searchLower) ||
       p.technician_name?.toLowerCase().includes(searchLower) ||
       p.coordinator_name?.toLowerCase().includes(searchLower);
-    const matchStatus = reviewOnly ? p.status === 'Waiting Approval' : (statusFilter === 'All' || p.status === statusFilter);
+    const matchStatus = reviewOnly
+      ? inReview(p) || (withOngoing && Boolean(p.technician_id) && ONGOING_STATUSES.includes(p.status))
+      : (statusFilter === 'All' || p.status === statusFilter);
     return matchSearch && matchStatus;
   });
+  // Submitted jobs first, then the oldest
+  if (withOngoing) filteredProjects.sort((a, b) => inReview(b) - inReview(a) || new Date(a.created_at) - new Date(b.created_at));
 
   const getStatusBadge = (status) => {
     switch (status) {
@@ -188,7 +202,9 @@ export default function ProjectManagement({ reviewOnly = false }) {
       label: 'Technician',
       width: '13%',
       minWidth: '120px',
-      render: project => <span className="text-dark">{project.technician_name || 'Unassigned'}</span>
+      render: project => project.technician_name
+        ? <span className="text-dark">{project.technician_name}</span>
+        : <span className="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill">Needs technician</span>
     },
     {
       label: 'Coordinator',
@@ -256,11 +272,13 @@ export default function ProjectManagement({ reviewOnly = false }) {
         </>
       )}
       <Link
-        to={`/projects/${project.id}`}
+        // The coordinator reviews a submitted job on its own page, with the live device data
+        to={withOngoing && inReview(project) ? `/tickets-review/${project.id}` : `/projects/${project.id}`}
         className="btn btn-sm btn-outline-primary fw-semibold rounded-pill px-2 py-1 d-inline-flex align-items-center justify-content-center text-nowrap shadow-sm"
         style={{ width: '110px' }}
+        onClick={withOngoing && !inReview(project) ? (e) => { e.preventDefault(); setOpenTicket(project.id); } : undefined}
       >
-        View Details
+        {withOngoing && inReview(project) ? 'Review' : 'View Details'}
       </Link>
     </div>
   );
@@ -274,9 +292,9 @@ export default function ProjectManagement({ reviewOnly = false }) {
       <div className="d-flex justify-content-between align-items-center mb-4">
         <div>
           <h2 className="fw-extrabold text-primary mb-1 d-flex align-items-center gap-2">
-            {reviewOnly ? <><ClipboardCheck size={28} /> Tickets Review</> : <><ClipboardList size={28} /> Tickets</>}
+            {reviewOnly ? <><ClipboardCheck size={28} /> Tickets Review</> : <><ClipboardList size={28} /> Installation Projects</>}
           </h2>
-          <p className="text-muted mb-0">{reviewOnly ? 'Approve or decline the installations submitted by technicians' : 'Manage device installations and technician assignments'}</p>
+          <p className="text-muted mb-0">{withOngoing ? 'Assigned jobs and jobs submitted by technicians for review' : reviewOnly ? 'Approve or decline the installations submitted by technicians' : 'Manage device installations and technician assignments'}</p>
         </div>
       </div>
 
@@ -304,8 +322,13 @@ export default function ProjectManagement({ reviewOnly = false }) {
           )}
         </div>
 
-        {filteredProjects.length === 0 ? (
-          <div className="text-center py-4 text-muted">{reviewOnly && !searchTerm ? 'No tickets waiting for review' : 'No tickets found'}</div>
+        {loadError && projects.length === 0 ? (
+          <div className="text-center py-4" role="alert">
+            <p className="text-danger mb-2">{loadError}</p>
+            <button type="button" className="btn btn-outline-secondary btn-sm" onClick={fetchProjects}>Try again</button>
+          </div>
+        ) : filteredProjects.length === 0 ? (
+          <div className="text-center py-4 text-muted">{reviewOnly && !searchTerm ? (withOngoing ? 'No assigned tickets or jobs waiting for review' : 'No tickets waiting for review') : 'No tickets found'}</div>
         ) : isBelowLaptop ? (
           // Below laptop width: one card per project, customer on top, "LABEL: value" lines below
           <div className="d-flex flex-column gap-2">
@@ -351,6 +374,8 @@ export default function ProjectManagement({ reviewOnly = false }) {
           </div>
         )}
       </div>
+
+      {withOngoing && <TicketPanel ticketId={openTicket} onClose={() => setOpenTicket(null)} onChanged={fetchProjects} />}
 
       {confirmAction && (() => {
         const config = CONFIRM_ACTIONS[confirmAction.type];

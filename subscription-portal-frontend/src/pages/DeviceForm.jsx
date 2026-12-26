@@ -48,12 +48,16 @@ const slotOrder = (type) => {
 };
 const truckOption = (t) => ({ value: t.id, label: `${t.truck_number || t['Truck Number']}${isNewTruckId(t.id) ? ' (new)' : ''}` });
 
-export default function DeviceForm() {
+// invoice: { id, number, customerId, customerName } shows the form inside the ticket panel for that
+// invoice (else it is the /devices/new page, which reads them from the URL). onAssigned runs after
+// saving; guardRef receives the "discard changes?" check for the panel's own close buttons.
+export default function DeviceForm({ invoice, onAssigned, guardRef }) {
+  const embedded = Boolean(invoice);
   const navigate = useNavigate();
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
-  const invoiceNumber = searchParams.get('invoice');     // invoice number (display)
-  const invoiceId = searchParams.get('invoiceId');       // invoice UUID (for per-invoice quota)
+  const invoiceNumber = invoice?.number || searchParams.get('invoice');     // invoice number (display)
+  const invoiceId = invoice?.id || searchParams.get('invoiceId');       // invoice UUID (for per-invoice quota)
   const [loading, setLoading] = useState(true);   // first load of the page data
   const [saving, setSaving] = useState(false);     // Assign Devices & Create Project in progress
   const [initialDataLoaded, setInitialDataLoaded] = useState(false);
@@ -105,6 +109,14 @@ export default function DeviceForm() {
 
   // Baseline is taken once the initial data (incl. a customer pre-filled from the URL) has loaded
   const { guard, markClean } = useUnsavedChanges([formData, projectData, devices], initialDataLoaded);
+  useEffect(() => {
+    if (!guardRef) return undefined;
+    guardRef.current = guard;
+    return () => { guardRef.current = null; };
+  }, [guard, guardRef]);
+  // The panel scrolls by itself, so window.scrollTo below doesn't reach the message
+  const errorRef = useRef(null);
+  useEffect(() => { if (embedded && error) errorRef.current?.scrollIntoView({ block: 'center' }); }, [embedded, error, saving]);
   const { guard: guardSimModal } = useUnsavedChanges(newSimValue, showSimModal);
 
 
@@ -114,8 +126,8 @@ export default function DeviceForm() {
       await Promise.all([
         (async () => {
           const fetchedCustomers = await fetchCustomers();
-          const cId = searchParams.get('customerId');
-          const cName = searchParams.get('customerName');
+          const cId = invoice?.customerId || searchParams.get('customerId');
+          const cName = invoice?.customerName || searchParams.get('customerName');
 
           if (cId && cName) {
             setFormData(prev => ({ ...prev, customer_id: cId }));
@@ -575,6 +587,7 @@ export default function DeviceForm() {
         project: projectPayload
       }, { headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` } });
 
+      if (embedded) return onAssigned();
       // Project Coordinators have no Invoices page; send them back to Device Assignments
       if ((invoiceId || invoiceNumber) && user?.role !== 'Project Coordinator') {
         navigate(`/invoices/${invoiceId || invoiceNumber}`);
@@ -598,9 +611,56 @@ export default function DeviceForm() {
     );
   }
 
+  // Last on the page; first in the panel, where it opens from "Add technician"
+  const installationCard = (
+    <div className={`glass-card rounded-4 border p-4 ${embedded ? 'mb-4' : 'mt-4'}`}>
+      <h5 className="fw-bold mb-4 text-primary">Assign Installation</h5>
+      <div className="row g-4">
+        <div className="col-md-6">
+          <label className="form-label text-muted fw-semibold">Technician *</label>
+          <Select
+            options={portalUsers.filter(u => u.role === 'Technician').map(u => ({ value: u.id, label: u.name }))}
+            value={portalUsers.map(u => ({ value: u.id, label: u.name })).find(o => o.value === projectData.technician_id)}
+            onChange={(opt) => setProjectData({ ...projectData, technician_id: opt ? opt.value : '' })}
+            placeholder="Select Technician..."
+            isClearable
+          />
+        </div>
+        <div className="col-md-6">
+          <label className="form-label text-muted fw-semibold">Priority</label>
+          <Select
+            options={['Low', 'Medium', 'High', 'Critical'].map(p => ({ value: p, label: p }))}
+            value={{ value: projectData.priority, label: projectData.priority }}
+            onChange={(opt) => setProjectData({ ...projectData, priority: opt.value })}
+          />
+        </div>
+        <div className="col-md-6">
+          <label className="form-label text-muted fw-semibold">Expected Installation Date *</label>
+          <input
+            type="datetime-local"
+            className="form-control form-control-premium"
+            min={todayInputMin()}
+            value={projectData.eta}
+            onChange={(e) => setProjectData({ ...projectData, eta: e.target.value })}
+          />
+        </div>
+        <div className="col-md-12">
+          <label className="form-label text-muted fw-semibold">Remarks / Instructions for Technician</label>
+          <textarea
+            className="form-control form-control-premium"
+            rows="3"
+            placeholder="Additional instructions for the technician..."
+            value={projectData.remarks}
+            onChange={(e) => setProjectData({ ...projectData, remarks: e.target.value })}
+          ></textarea>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="container-fluid py-4 max-w-5xl">
-      <div className="d-flex justify-content-between align-items-center mb-4">
+    <div className={embedded ? 'tp-embed' : 'container-fluid py-4 max-w-5xl'}>
+      {!embedded && <div className="d-flex justify-content-between align-items-center mb-4">
         <div>
           <h2 className="fw-extrabold mb-1">Register New Device</h2>
           <p className="text-muted mb-0">Select an in-stock device and configure its subscription.</p>
@@ -609,18 +669,19 @@ export default function DeviceForm() {
           <X size={18} />
           <span>Cancel</span>
         </button>
-      </div>
+      </div>}
 
-      {error && <div className="alert alert-danger border-0 rounded-3 p-3 mb-4">{error}</div>}
+      {error && <div ref={errorRef} role="alert" className="alert alert-danger border-0 rounded-3 p-3 mb-4">{error}</div>}
 
       <form onSubmit={handleSubmit}>
         <div className="row g-4">
           <div className="col-12">
+            {embedded && formData.customer_id && hasQuota && installationCard}
             {/* Customer, Truck, and Date Selection - Top Priority */}
             <div className="glass-card rounded-4 border p-4 mb-4">
               <h5 className="fw-bold mb-4 text-primary">Registration Details</h5>
               <div className="row g-3">
-                <div className="col-md-4">
+                <div className={embedded ? 'd-none' : 'col-md-4'}>
                   <label className="form-label text-muted fw-semibold d-flex justify-content-between align-items-center">
                     <span>Select Customer <span className="text-danger">*</span></span>
                   </label>
@@ -851,55 +912,12 @@ export default function DeviceForm() {
 
 
 
-                {/* Installation Details Section */}
-                <div className="glass-card rounded-4 border p-4 mt-4">
-                  <h5 className="fw-bold mb-4 text-primary">Assign Installation</h5>
-                  <div className="row g-4">
-                    <div className="col-md-6">
-                      <label className="form-label text-muted fw-semibold">Technician *</label>
-                      <Select
-                        options={portalUsers.filter(u => u.role === 'Technician').map(u => ({ value: u.id, label: u.name }))}
-                        value={portalUsers.map(u => ({ value: u.id, label: u.name })).find(o => o.value === projectData.technician_id)}
-                        onChange={(opt) => setProjectData({ ...projectData, technician_id: opt ? opt.value : '' })}
-                        placeholder="Select Technician..."
-                        isClearable
-                      />
-                    </div>
-                    <div className="col-md-6">
-                      <label className="form-label text-muted fw-semibold">Priority</label>
-                      <Select
-                        options={['Low', 'Medium', 'High', 'Critical'].map(p => ({ value: p, label: p }))}
-                        value={{ value: projectData.priority, label: projectData.priority }}
-                        onChange={(opt) => setProjectData({ ...projectData, priority: opt.value })}
-                      />
-                    </div>
-                    <div className="col-md-6">
-                      <label className="form-label text-muted fw-semibold">Expected Installation Date *</label>
-                      <input
-                        type="datetime-local"
-                        className="form-control form-control-premium"
-                        min={todayInputMin()}
-                        value={projectData.eta}
-                        onChange={(e) => setProjectData({ ...projectData, eta: e.target.value })}
-                      />
-                    </div>
-                    <div className="col-md-12">
-                      <label className="form-label text-muted fw-semibold">Remarks / Instructions for Technician</label>
-                      <textarea
-                        className="form-control form-control-premium"
-                        rows="3"
-                        placeholder="Additional instructions for the technician..."
-                        value={projectData.remarks}
-                        onChange={(e) => setProjectData({ ...projectData, remarks: e.target.value })}
-                      ></textarea>
-                    </div>
-                  </div>
-                </div>
+                {!embedded && installationCard}
 
-                <div className="mt-4">
+                <div className={embedded ? 'tp-submit' : 'mt-4'}>
                   <button type="submit" className="btn btn-primary w-100 py-3 d-flex align-items-center justify-content-center gap-2 fs-5" disabled={saving || !formData.customer_id || (availableQuota && Object.values(availableQuota).reduce((a, b) => a + b, 0) === 0)}>
                     {saving ? <span className="spinner-border spinner-border-sm" /> : <Save size={20} />}
-                    <span>{saving ? 'Assigning devices...' : 'Assign Devices & Create Project'}</span>
+                    <span>{saving ? 'Assigning devices...' : embedded ? 'Assign technician' : 'Assign Devices & Create Project'}</span>
                   </button>
                 </div>
               </>

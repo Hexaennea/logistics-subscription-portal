@@ -1,10 +1,12 @@
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const pool = require('../config/db');
-const { verifyToken, requirePermission } = require('../middleware/auth');
+const { verifyToken, requirePermission, userHasPermission } = require('../middleware/auth');
 const { logActivity, recordInventoryHistory } = require('../config/helpers');
 const { bucket } = require('../services/gcs');
 const { getDeviceFlowSteps, saveFlowStepProgress } = require('../services/deviceFlows');
+const jobChecklist = require('../services/jobChecklist');
+const liveGps = require('../services/liveGps');
 const multer = require('multer');
 
 const router = express.Router();
@@ -73,16 +75,74 @@ async function addHistory(conn, projectId, status, changedBy, remarks = null) {
     );
 }
 
+// A notification for each of these users; an unknown (empty) user is skipped
+async function notifyUsers(conn, userIds, title, message) {
+    for (const userId of new Set(userIds.filter(Boolean).map(String))) {
+        await conn.query(
+            "INSERT INTO `portal_notifications` (id, title, message, type, user_id) VALUES (?, ?, ?, ?, ?)",
+            [uuidv4(), title, message, 'assignment', userId]
+        );
+    }
+}
+
+// Who reviews a job: its coordinator, or the Super Admins when it has none
+async function reviewerIds(conn, coordinatorId) {
+    if (coordinatorId) return [coordinatorId];
+    const [admins] = await conn.query("SELECT id FROM portal_users WHERE role = 'Super Admin' AND is_active = 1");
+    return admins.map(a => a.id);
+}
+
+// The job with its current coordinator, ticket number and vehicle. `lock` keeps it for this transaction.
+async function findJob(conn, id, lock = false) {
+    const [[job]] = await conn.query(
+        `SELECT p.*, ${CURRENT_COORDINATOR_SQL} AS current_coordinator_id, COALESCE(pi.invoice_number, p.assignment_id) AS ticket_number,
+                pi.status AS invoice_status, td.\`Truck Number\` AS truck_number
+         FROM installation_projects p
+         LEFT JOIN portal_invoices pi ON pi.id = p.portal_invoice_id
+         LEFT JOIN truck_details td ON td.id = p.truck_id
+         WHERE p.id = ? AND p.is_archived = 0${lock ? ' FOR UPDATE OF p' : ''}`,
+        [id]
+    );
+    return job;
+}
+
+const isAssignedTo = (user, job) => Boolean(job.technician_id) && String(job.technician_id) === String(user.id);
+// Coordinators manage the jobs they currently coordinate; the other roles that see projects manage every job
+const canManage = async (user, job) => await userHasPermission(user, 'projects.view')
+    && (user.role !== 'Project Coordinator' || String(job.current_coordinator_id) === String(user.id));
+
+// Only the job's technician and the people who manage it get to a job; `manage` leaves out the technician
+const jobAccess = ({ manage = false } = {}) => async (req, res, next) => {
+    try {
+        const job = await findJob(pool, req.params.id);
+        if (!job) return res.status(404).json({ error: 'Project not found', message: 'Project not found' });
+        if ((!manage && isAssignedTo(req.user, job)) || await canManage(req.user, job)) return next();
+        const message = req.user.role === 'Project Coordinator' ? 'This project is assigned to another Project Coordinator.'
+            : manage ? 'You can\'t change this job' : 'This job is given to another technician';
+        res.status(403).json({ error: message, message });
+    } catch (err) {
+        console.error('Job access error:', err);
+        res.status(500).json({ error: 'Failed to open the job', message: 'Failed to open the job' });
+    }
+};
+
 // ─── GET ALL PROJECTS ────────────────────────────────────────────────────────
 router.get('/', verifyToken, async (req, res) => {
     try {
+        // The ticket lists also show the tickets of cancelled invoices, marked as cancelled
+        const includeCancelled = req.query.include_cancelled === '1';
         let query = `
             SELECT p.*, 
                    COALESCE(pi.invoice_number, p.assignment_id) as assignment_id,
                    c.Name as customer_name,
+                   c.mobile_number as customer_phone,
+                   c.Address as customer_address,
+                   pi.status as invoice_status,
                    t.name as technician_name,
                    co.name as coordinator_name,
                    td.\`Truck Number\` as truck_number,
+                   (SELECT GROUP_CONCAT(DISTINCT pf.device_name ORDER BY pf.device_name SEPARATOR ', ') FROM project_devices_to_fit pf WHERE pf.project_id = p.id) as device_names,
+                   ${SERVICE_PROJECT_SQL} as is_service_project,
                    (SELECT COUNT(*) FROM installation_messages m WHERE m.project_id = p.id AND m.sender_id != ? AND m.read_at IS NULL) as unread_count
             FROM installation_projects p
             LEFT JOIN portal_invoices pi ON (p.portal_invoice_id = pi.id OR p.assignment_id = pi.invoice_number OR p.assignment_id = pi.id)
@@ -91,7 +151,7 @@ router.get('/', verifyToken, async (req, res) => {
             LEFT JOIN portal_users co ON ${CURRENT_COORDINATOR_SQL} = co.id
             LEFT JOIN truck_details td ON p.truck_id = td.id
             WHERE p.is_archived = 0
-              AND (pi.status IS NULL OR pi.status NOT IN ('declined', 'rejected', 'cancelled'))
+              ${includeCancelled ? '' : "AND (pi.status IS NULL OR pi.status NOT IN ('declined', 'rejected', 'cancelled'))"}
         `;
         const params = [req.user.id];
 
@@ -120,7 +180,9 @@ router.get('/', verifyToken, async (req, res) => {
 
         query += ` ORDER BY p.created_at DESC`;
 
-        const [projects] = await pool.query(query, params);
+        const [rows] = await pool.query(query, params);
+        // A ticket can match two invoices through its old assignment number; list it once
+        const projects = [...new Map(rows.map(row => [row.id, row])).values()];
         res.json(projects);
     } catch (err) {
         console.error("Fetch projects error:", err);
@@ -128,14 +190,65 @@ router.get('/', verifyToken, async (req, res) => {
     }
 });
 
+// ─── TICKET COUNTS (sidebar badges) ──────────────────────────────────────────
+router.get('/counts', verifyToken, requirePermission('projects.view'), async (req, res) => {
+    try {
+        const ownOnly = req.user.role === 'Project Coordinator';
+        const [[row]] = await pool.query(`
+            SELECT COUNT(DISTINCT CASE WHEN p.status = 'Waiting Approval' THEN p.id END) as in_review,
+                   COUNT(DISTINCT CASE WHEN p.status = 'Assigned' AND p.technician_id IS NULL THEN p.id END) as needs_technician
+            FROM installation_projects p
+            LEFT JOIN portal_invoices pi ON (p.portal_invoice_id = pi.id OR p.assignment_id = pi.invoice_number OR p.assignment_id = pi.id)
+            WHERE p.is_archived = 0
+              AND (pi.status IS NULL OR pi.status NOT IN ('declined', 'rejected', 'cancelled'))
+              ${ownOnly ? `AND ${CURRENT_COORDINATOR_SQL} = ?` : ''}
+        `, ownOnly ? [req.user.id] : []);
+        res.json({ in_review: Number(row.in_review) || 0, needs_technician: Number(row.needs_technician) || 0 });
+    } catch (err) {
+        console.error("Fetch project counts error:", err);
+        res.status(500).json({ error: 'Failed to fetch ticket counts' });
+    }
+});
+
+// ─── TECHNICIAN: DEVICES ON MY JOBS ──────────────────────────────────────────
+router.get('/my-devices', verifyToken, requirePermission('projects.technician'), async (req, res) => {
+    try {
+        const [devices] = await pool.query(`
+            SELECT pf.id, pf.project_id, pf.device_name, d.type as device_type,
+                   COALESCE(di.imei_number, pf.imei) as imei,
+                   COALESCE(pf.sim_number, di.sim_number) as sim_number,
+                   p.status as project_status, p.approved_at, p.created_at,
+                   c.Name as customer_name, td.\`Truck Number\` as truck_number
+            FROM project_devices_to_fit pf
+            JOIN installation_projects p ON p.id = pf.project_id
+            LEFT JOIN portal_invoices pi ON pi.id = p.portal_invoice_id
+            LEFT JOIN devices d ON d.id = pf.device_model_id
+            LEFT JOIN device_inventory di ON di.id = pf.inventory_id
+            LEFT JOIN hexaennea_logistics_customers c ON c.id = p.customer_id
+            LEFT JOIN truck_details td ON td.id = p.truck_id
+            WHERE p.technician_id = ? AND p.is_archived = 0
+              AND (pi.status IS NULL OR pi.status NOT IN ('declined', 'rejected', 'cancelled'))
+            ORDER BY p.created_at DESC, pf.device_name
+        `, [req.user.id]);
+        res.json(devices);
+    } catch (err) {
+        console.error("Fetch technician devices error:", err);
+        res.status(500).json({ error: 'Failed to fetch your devices' });
+    }
+});
+
 // ─── GET SINGLE PROJECT DETAILS ──────────────────────────────────────────────
-router.get('/:id', verifyToken, async (req, res) => {
+router.get('/:id', verifyToken, jobAccess(), async (req, res) => {
     try {
         const { id } = req.params;
         const [projects] = await pool.query(`
             SELECT p.*,
                    ${CURRENT_COORDINATOR_SQL} as coordinator_id,
                    c.Name as customer_name,
+                   c.mobile_number as customer_phone,
+                   c.email_address as customer_email,
+                   c.Address as customer_address,
+                   pi.status as invoice_status,
                    t.name as technician_name,
                    co.name as coordinator_name,
                    td.\`Truck Number\` as truck_number
@@ -158,11 +271,14 @@ router.get('/:id', verifyToken, async (req, res) => {
         }
 
         // Fetch related data (independent queries, run in parallel)
-        const [[files], [messages], [checklist], [history]] = await Promise.all([
+        const [[files], [messages], [checklist], [history], [invoices], [invoiceItems]] = await Promise.all([
             pool.query(`SELECT f.*, u.name as uploader_name FROM installation_files f JOIN portal_users u ON f.uploaded_by = u.id WHERE f.project_id = ? ORDER BY f.uploaded_at DESC`, [id]),
             pool.query(`SELECT m.*, u.name as sender_name FROM installation_messages m JOIN portal_users u ON m.sender_id = u.id WHERE m.project_id = ? ORDER BY m.created_at ASC`, [id]),
             pool.query(`SELECT * FROM installation_checklist WHERE project_id = ?`, [id]),
-            pool.query(`SELECT h.*, u.name as changer_name FROM installation_history h JOIN portal_users u ON h.changed_by = u.id WHERE h.project_id = ? ORDER BY h.created_at ASC`, [id])
+            pool.query(`SELECT h.*, u.name as changer_name FROM installation_history h JOIN portal_users u ON h.changed_by = u.id WHERE h.project_id = ? ORDER BY h.created_at ASC`, [id]),
+            // Without prices: coordinators and technicians have no access to invoice amounts
+            pool.query(`SELECT id, invoice_number, company_name, status, order_confirmation, customer_reference, created_at FROM portal_invoices WHERE id = ?`, [project.portal_invoice_id]),
+            pool.query(`SELECT id, parent_item_id, description, item_type, quantity FROM portal_invoice_items WHERE invoice_id = ? ORDER BY created_at, id`, [project.portal_invoice_id])
         ]);
 
         const signedUrlOptions = {
@@ -416,6 +532,7 @@ router.get('/:id', verifyToken, async (req, res) => {
             }
         }
         const devicesToFit = Object.values(devicesMap);
+        const stepChecklist = await jobChecklist.getJobChecklist(pool, id);
 
         let existingCalibration = null;
         if (project.truck_number) {
@@ -436,8 +553,10 @@ router.get('/:id', verifyToken, async (req, res) => {
             messages: processedMessages,
             checklist,
             history,
+            invoice: invoices.length > 0 ? { ...invoices[0], items: invoiceItems } : null,
             existingCalibration,
-            devicesToFit
+            devicesToFit,
+            step_checklist: stepChecklist // null while the job uses the earlier checklist
         });
     } catch (err) {
         console.error("Fetch project details error:", err);
@@ -584,17 +703,25 @@ router.post('/', verifyToken, async (req, res) => {
 });
 
 // ─── UPDATE PROJECT DETAILS ───────────────────────────────────────────────────
-router.put('/:id', verifyToken, async (req, res) => {
+router.put('/:id', verifyToken, jobAccess({ manage: true }), async (req, res) => {
     try {
         const { id } = req.params;
         const { technician_id, coordinator_id, priority, eta, remarks } = req.body;
 
+        // Another technician has to accept the job again, so it can't change once the work has started
+        const job = await findJob(pool, id);
+        const changesTechnician = String(job?.technician_id || '') !== String(technician_id || '');
+        if (changesTechnician && !['Assigned', 'Accepted'].includes(job?.status)) {
+            return res.status(409).json({ error: 'The technician can only be changed before the work starts', message: 'The technician can only be changed before the work starts' });
+        }
+
         await pool.query(
             `UPDATE installation_projects 
-             SET technician_id = ?, coordinator_id = ?, priority = ?, eta = ?, remarks = ?
+             SET ${changesTechnician ? "status = 'Assigned', " : ''}technician_id = ?, coordinator_id = ?, priority = ?, eta = ?, remarks = ?
              WHERE id = ?`,
             [technician_id || null, coordinator_id || null, priority, eta || null, remarks || null, id]
         );
+        if (changesTechnician) await notifyUsers(pool, [technician_id], 'New Job', `You have been assigned the job ${job.ticket_number || job.truck_number || ''}.`);
         await logActivity(req.user.id, req.user.email, 'project_updated', { projectId: id, technician_id, coordinator_id, priority }, req.ip);
         res.json({ message: 'Project details updated' });
     } catch (err) {
@@ -603,8 +730,8 @@ router.put('/:id', verifyToken, async (req, res) => {
     }
 });
 
-// ─── REASSIGN TECHNICIAN (only before the technician accepts) ────────────────
-router.put('/:id/reassign-technician', verifyToken, async (req, res) => {
+// ─── REASSIGN TECHNICIAN (only before the work starts) ────────────────
+router.put('/:id/reassign-technician', verifyToken, jobAccess({ manage: true }), async (req, res) => {
     const { id } = req.params;
     const { technician_id, remarks } = req.body;
     if (!technician_id) return res.status(400).json({ message: 'Select a technician' });
@@ -612,14 +739,14 @@ router.put('/:id/reassign-technician', verifyToken, async (req, res) => {
     const conn = await pool.getConnection();
     try {
         await conn.beginTransaction();
-        const [[project]] = await conn.query("SELECT status, technician_id FROM installation_projects WHERE id = ? FOR UPDATE", [id]);
+        const project = await findJob(conn, id, true);
         if (!project) {
             await conn.rollback();
             return res.status(404).json({ message: 'Project not found' });
         }
-        if (project.status !== 'Assigned') {
+        if (!['Assigned', 'Accepted'].includes(project.status)) {
             await conn.rollback();
-            return res.status(400).json({ message: 'Project can only be reassigned before the technician accepts it' });
+            return res.status(409).json({ message: 'The technician can only be changed before the work starts' });
         }
         if (String(project.technician_id) === String(technician_id)) {
             await conn.rollback();
@@ -631,8 +758,10 @@ router.put('/:id/reassign-technician', verifyToken, async (req, res) => {
             return res.status(400).json({ message: 'Selected user is not a technician' });
         }
 
-        await conn.query("UPDATE installation_projects SET technician_id = ? WHERE id = ?", [technician_id, id]);
+        await conn.query("UPDATE installation_projects SET technician_id = ?, status = 'Assigned' WHERE id = ?", [technician_id, id]);
         await addHistory(conn, id, 'Assigned', req.user.id, `Reassigned to ${tech.name}${remarks ? `: ${remarks}` : ''}`);
+        await notifyUsers(conn, [technician_id], 'New Job', `You have been assigned the job ${project.ticket_number || project.truck_number || ''}.`);
+        if (project.technician_id) await notifyUsers(conn, [project.technician_id], 'Job Given to Another Technician', `The job ${project.ticket_number || project.truck_number || ''} is no longer yours.`);
         await conn.commit();
 
         await logActivity(req.user.id, req.user.email, 'project_technician_reassigned', { projectId: id, from: project.technician_id, to: technician_id, remarks: remarks || null }, req.ip);
@@ -646,16 +775,92 @@ router.put('/:id/reassign-technician', verifyToken, async (req, res) => {
     }
 });
 
+// ─── TECHNICIAN: REJECT A NEW JOB ────────────────────────────────────────────
+// The job stays 'Assigned' without a technician, so its coordinator can give it to someone else
+// with "Reassign Technician". The reason goes on the timeline and to the coordinator's notifications.
+router.put('/:id/decline', verifyToken, requirePermission('projects.technician'), async (req, res) => {
+    const { id } = req.params;
+    const reason = String(req.body?.reason || '').trim();
+    if (reason.length < 3 || reason.length > 500) return res.status(400).json({ message: 'Give a reason of 3 to 500 characters' });
+
+    const conn = await pool.getConnection();
+    try {
+        await conn.beginTransaction();
+        const project = await findJob(conn, id, true);
+        if (!project || String(project.technician_id) !== String(req.user.id)) {
+            await conn.rollback();
+            return res.status(project ? 403 : 404).json({ message: 'This job is not assigned to you' });
+        }
+        if (project.status !== 'Assigned') {
+            await conn.rollback();
+            return res.status(409).json({ message: 'Only a new job can be rejected' });
+        }
+
+        await conn.query("UPDATE installation_projects SET technician_id = NULL WHERE id = ?", [id]);
+        await addHistory(conn, id, 'Assigned', req.user.id, `Rejected by ${req.user.name}: ${reason}`);
+
+        await notifyUsers(conn, await reviewerIds(conn, project.current_coordinator_id), 'Job Rejected',
+            `${req.user.name} rejected the job ${project.ticket_number || ''}: ${reason}. Assign another technician.`);
+        await conn.commit();
+
+        await logActivity(req.user.id, req.user.email, 'project_declined', { projectId: id, reason }, req.ip);
+        res.json({ message: 'Job rejected' });
+    } catch (err) {
+        await conn.rollback();
+        console.error("Decline project error:", err);
+        res.status(500).json({ message: 'Failed to reject the job' });
+    } finally {
+        conn.release();
+    }
+});
+
 // ─── UPDATE STATUS ───────────────────────────────────────────────────────────
+// Who may move a job to a status, and from which ones
+const STATUS_RULES = {
+    'Accepted': { by: 'technician', from: ['Assigned'] },
+    'In Progress': { by: 'technician', from: ['Accepted', 'Changes Requested'] },
+    'Waiting Approval': { by: 'technician', from: ['In Progress'] },
+    'Approved': { by: 'manager', from: ['Waiting Approval'] },
+    'Changes Requested': { by: 'manager', from: ['Waiting Approval'], needsReason: true },
+    'Cancelled': { by: 'manager', from: ['Assigned', 'Accepted', 'In Progress', 'Changes Requested', 'Waiting Approval'], needsReason: true }
+};
+
 router.put('/:id/status', verifyToken, async (req, res) => {
     const conn = await pool.getConnection();
     try {
         await conn.beginTransaction();
         const { id } = req.params;
-        const { status, remarks } = req.body;
+        const { status, remarks, from_step } = req.body;
+
+        const fail = (code, message) => { throw jobChecklist.problem(code, message); };
+        const rule = Object.hasOwn(STATUS_RULES, String(status)) ? STATUS_RULES[status] : fail(400, 'Unknown status');
+        const reason = String(remarks || '').trim();
+        const job = await findJob(conn, id, true) || fail(404, 'Project not found');
+        if (rule.by === 'technician' ? !isAssignedTo(req.user, job) : !(await canManage(req.user, job))) {
+            fail(403, rule.by === 'technician' ? 'This job is given to another technician' : 'You can\'t change this job');
+        }
+        const stepChecklist = await jobChecklist.getJobChecklist(conn, id);
+        // The earlier checklist is corrected and submitted again without a new start
+        const from = status === 'Waiting Approval' && !stepChecklist ? [...rule.from, 'Changes Requested'] : rule.from;
+        if (!from.includes(job.status)) fail(409, `This can't be done now: the job is ${String(job.status).toLowerCase()}. Refresh the page.`);
+        if (rule.needsReason && (reason.length < 3 || reason.length > 500)) fail(400, 'Give a reason of 3 to 500 characters');
+        if (rule.by === 'technician' && ['declined', 'rejected', 'cancelled'].includes(String(job.invoice_status || '').toLowerCase())) fail(409, 'This job is cancelled');
+
+        let note = null; // something the reviewer has to do by hand
+        if (stepChecklist && status === 'Waiting Approval') {
+            await jobChecklist.finishChecklist(conn, id, stepChecklist);
+        } else if (stepChecklist && status === 'Changes Requested') {
+            await jobChecklist.reopenChecklist(conn, id, stepChecklist, from_step);
+        } else if (stepChecklist && status === 'Approved') {
+            await jobChecklist.checkApproval(conn, id, stepChecklist);
+            note = await jobChecklist.applyReplacement(conn, job, stepChecklist, req.user);
+        } else if (status === 'Cancelled') {
+            await jobChecklist.releaseDevices(conn, id, req.user);
+        }
 
         // The approval request to the coordinator needs at least one installation proof
-        if (status === 'Waiting Approval') {
+        // (the step-by-step checklist has its own photos)
+        if (status === 'Waiting Approval' && !stepChecklist) {
             const [[{ proofCount }]] = await conn.query("SELECT COUNT(*) AS proofCount FROM installation_files WHERE project_id = ?", [id]);
             if (!proofCount) {
                 await conn.rollback();
@@ -667,14 +872,17 @@ router.put('/:id/status', verifyToken, async (req, res) => {
         const updateParams = [status];
 
         if (status === 'In Progress') {
-            updateQuery += `, started_at = CURRENT_TIMESTAMP`;
-        } else if (status === 'Completed') {
-            updateQuery += `, completed_at = CURRENT_TIMESTAMP`;
+            updateQuery += `, started_at = COALESCE(started_at, CURRENT_TIMESTAMP)`; // a rework keeps the first start
         } else if (status === 'Approved') {
             updateQuery += `, approved_at = CURRENT_TIMESTAMP`;
         }
 
         const serviceProject = await isServiceProject(conn, id);
+
+        // Cancelling a service project puts the invoice's service work back in the pending list
+        if (serviceProject && status === 'Cancelled' && job.portal_invoice_id) {
+            await conn.query("UPDATE portal_invoices SET coordinator_status = 'pending' WHERE id = ?", [job.portal_invoice_id]);
+        }
 
         // Approving a service project closes the invoice's service work for the coordinator
         if (serviceProject && status === 'Approved') {
@@ -686,7 +894,7 @@ router.put('/:id/status', verifyToken, async (req, res) => {
             `, [id]);
         }
 
-        if ((status === 'Completed' || status === 'Approved') && !serviceProject && !(await attachProjectDevices(conn, id))) {
+        if (status === 'Approved' && !serviceProject && !(await attachProjectDevices(conn, id))) {
             // Set is_attached = 1 for related devices in device_purchase (older projects without known devices)
             const [projRows] = await conn.query("SELECT assignment_id, truck_id FROM installation_projects WHERE id = ?", [id]);
             if (projRows.length > 0) {
@@ -717,13 +925,21 @@ router.put('/:id/status', verifyToken, async (req, res) => {
         updateParams.push(id);
 
         await conn.query(updateQuery, updateParams);
-        await addHistory(conn, id, status, req.user.id, remarks);
+        await addHistory(conn, id, status, req.user.id, [remarks, note].filter(Boolean).join(' '));
+
+        const name = [job.ticket_number, job.truck_number].filter(Boolean).join(' · ') || 'your job';
+        if (status === 'Accepted') await notifyUsers(conn, await reviewerIds(conn, job.current_coordinator_id), 'Job Accepted', `${req.user.name} accepted the job ${name}.`);
+        if (status === 'Waiting Approval') await notifyUsers(conn, await reviewerIds(conn, job.current_coordinator_id), 'Job Submitted for Review', `${req.user.name} submitted the job ${name}.`);
+        if (status === 'Approved') await notifyUsers(conn, [job.technician_id], 'Job Approved', `Your job ${name} was approved.`);
+        if (status === 'Changes Requested') await notifyUsers(conn, [job.technician_id], 'Job Sent Back', `Your job ${name} was sent back: ${reason}`);
+        if (status === 'Cancelled') await notifyUsers(conn, [job.technician_id], 'Job Cancelled', `The job ${name} was cancelled: ${reason}`);
 
         await conn.commit();
         await logActivity(req.user.id, req.user.email, 'project_status_changed', { projectId: id, newStatus: status, remarks }, req.ip);
-        res.json({ message: `Status updated to ${status}` });
+        res.json({ message: `Status updated to ${status}`, note });
     } catch (err) {
         await conn.rollback();
+        if (err.isUserError) return res.status(err.status).json({ error: err.message, message: err.message });
         console.error("Update status error:", err);
         res.status(500).json({ error: 'Failed to update status' });
     } finally {
@@ -732,7 +948,7 @@ router.put('/:id/status', verifyToken, async (req, res) => {
 });
 
 // ─── UPLOAD FILES ────────────────────────────────────────────────────────────
-router.post('/:id/files', verifyToken, handleMulter(upload.array('files', 10)), async (req, res) => {
+router.post('/:id/files', verifyToken, jobAccess(), handleMulter(upload.array('files', 10)), async (req, res) => {
     try {
         const { id } = req.params;
         const files = req.files;
@@ -780,7 +996,7 @@ router.post('/:id/files', verifyToken, handleMulter(upload.array('files', 10)), 
 });
 
 // ─── DELETE FILE ─────────────────────────────────────────────────────────────
-router.delete('/:id/files/:fileId', verifyToken, async (req, res) => {
+router.delete('/:id/files/:fileId', verifyToken, jobAccess(), async (req, res) => {
     try {
         const { id, fileId } = req.params;
         
@@ -805,7 +1021,7 @@ router.delete('/:id/files/:fileId', verifyToken, async (req, res) => {
 });
 
 // ─── POST MESSAGE ────────────────────────────────────────────────────────────
-router.post('/:id/messages', verifyToken, handleMulter(upload.single('attachment')), async (req, res) => {
+router.post('/:id/messages', verifyToken, jobAccess(), handleMulter(upload.single('attachment')), async (req, res) => {
     try {
         const { id } = req.params;
         const { message } = req.body;
@@ -840,7 +1056,7 @@ router.post('/:id/messages', verifyToken, handleMulter(upload.single('attachment
 });
 
 // ─── UPDATE CHECKLIST ────────────────────────────────────────────────────────
-router.put('/:id/checklist/:itemId', verifyToken, async (req, res) => {
+router.put('/:id/checklist/:itemId', verifyToken, jobAccess(), async (req, res) => {
     try {
         const { id, itemId } = req.params;
         const { completed, remarks } = req.body;
@@ -858,7 +1074,7 @@ router.put('/:id/checklist/:itemId', verifyToken, async (req, res) => {
     }
 });
 // ─── MARK MESSAGES AS READ ───────────────────────────────────────────────────
-router.put('/:id/messages/read', verifyToken, async (req, res) => {
+router.put('/:id/messages/read', verifyToken, jobAccess(), async (req, res) => {
     try {
         const { id } = req.params;
         await pool.query(
@@ -873,7 +1089,7 @@ router.put('/:id/messages/read', verifyToken, async (req, res) => {
 });
 
 // ─── UPLOAD CALIBRATION ───────────────────────────────────────────────────────────
-router.post('/:id/calibration', verifyToken, async (req, res) => {
+router.post('/:id/calibration', verifyToken, jobAccess(), async (req, res) => {
     try {
         const { id } = req.params;
         const { calibration, odometer } = req.body;
@@ -917,7 +1133,7 @@ router.post('/:id/calibration', verifyToken, async (req, res) => {
 });
 
 // ─── DELETE DEVICE FLOW STEP FILE ───────────────────────────────────────────────
-router.delete('/:id/devices/:deviceId/flow/:stepId/file', verifyToken, async (req, res) => {
+router.delete('/:id/devices/:deviceId/flow/:stepId/file', verifyToken, jobAccess(), async (req, res) => {
     try {
         const { id, deviceId, stepId } = req.params;
 
@@ -938,7 +1154,7 @@ router.delete('/:id/devices/:deviceId/flow/:stepId/file', verifyToken, async (re
 });
 
 // ─── UPDATE DEVICE FLOW STEP ───────────────────────────────────────────────────
-router.put('/:id/devices/:deviceId/flow/:stepId', verifyToken, handleMulter(upload.single('file')), async (req, res) => {
+router.put('/:id/devices/:deviceId/flow/:stepId', verifyToken, jobAccess(), handleMulter(upload.single('file')), async (req, res) => {
     try {
         const { id, deviceId, stepId } = req.params;
         const { completed, remarks, clearFile } = req.body;
@@ -993,7 +1209,7 @@ router.put('/:id/devices/:deviceId/flow/:stepId', verifyToken, handleMulter(uplo
 });
 
 // ─── UPDATE COMPLETE DEVICE (NO FLOWS) ───────────────────────────────────────
-router.put('/:id/devices/:deviceId/complete', verifyToken, handleMulter(upload.single('file')), async (req, res) => {
+router.put('/:id/devices/:deviceId/complete', verifyToken, jobAccess(), handleMulter(upload.single('file')), async (req, res) => {
     try {
         const { id, deviceId } = req.params;
         const { completed, remarks, sim_number, inventory_id } = req.body;
@@ -1074,7 +1290,7 @@ router.put('/:id/devices/:deviceId/complete', verifyToken, handleMulter(upload.s
 });
 
 // ─── UPDATE DEVICE INFO (IMEI, MAC ID) ───────────────────────────────────────
-router.put('/:id/devices/:deviceId/info', verifyToken, async (req, res) => {
+router.put('/:id/devices/:deviceId/info', verifyToken, jobAccess(), async (req, res) => {
     try {
         const { id, deviceId } = req.params;
         const { imei, mac_id, inventory_id } = req.body;
@@ -1116,7 +1332,155 @@ router.put('/:id/devices/:deviceId/info', verifyToken, async (req, res) => {
     }
 });
 
-router.delete('/:id', verifyToken, async (req, res) => {
+// ─── STEP-BY-STEP CHECKLIST (technician) ─────────────────────────────────────
+// Runs `work` in a transaction; the checklist's own messages reach the technician as they are
+const checklistRoute = (failure, work) => async (req, res) => {
+    let conn;
+    try {
+        conn = await pool.getConnection();
+        await conn.beginTransaction();
+        const result = await work(conn, req);
+        await conn.commit();
+        res.json(result);
+    } catch (err) {
+        if (conn) await conn.rollback().catch(() => {});
+        if (err.isUserError) return res.status(err.status).json({ message: err.message });
+        console.error(`${failure}:`, err);
+        res.status(500).json({ message: failure });
+    } finally {
+        if (conn) conn.release();
+    }
+};
+
+const storedFile = (url) => {
+    const name = (url || '').split(`https://storage.googleapis.com/${bucket.name}/`)[1];
+    return name ? bucket.file(decodeURIComponent(name)) : null;
+};
+// A replaced or deleted photo; the job doesn't depend on it any more, so a failure is only logged
+const deleteStoredFile = (url) => {
+    storedFile(url)?.delete().catch(err => console.error('Delete stored file error:', err.message));
+};
+
+const text = (value, max) => String(value ?? '').trim().slice(0, max);
+
+const LIVE_FAILED = "The live GPS data can't be read right now. Try again in a minute.";
+async function readLiveData(truckNumber) {
+    try {
+        return await liveGps.getLiveData(pool, truckNumber);
+    } catch (err) {
+        console.error('Live GPS data error:', err.message);
+        throw jobChecklist.problem(502, LIVE_FAILED);
+    }
+}
+
+// Where the technician's phone is, as sent with the location step
+const phoneLocation = (value) => {
+    const [latitude, longitude, accuracy] = ['latitude', 'longitude', 'accuracy'].map(key => (typeof value?.[key] === 'number' ? value[key] : NaN));
+    if (!(Math.abs(latitude) <= 90) || !(Math.abs(longitude) <= 180)) return null;
+    return { latitude, longitude, accuracy: accuracy > 0 ? accuracy : 0 };
+};
+
+router.post('/:id/steps/:stepKey/complete', verifyToken, requirePermission('projects.technician'), checklistRoute('Failed to save the step', async (conn, req) => {
+    const { id, stepKey } = req.params;
+    let live = null;
+    if (liveGps.isLiveStep(stepKey)) {
+        const job = await findJob(conn, id);
+        if (job && isAssignedTo(req.user, job) && job.truck_number) live = await readLiveData(job.truck_number);
+    }
+    const step = await jobChecklist.completeStep(conn, id, {
+        stepKey, deviceId: text(req.body.device_id, 36), notes: text(req.body.notes, 1000),
+        identifier: text(req.body.device_identifier, 100), live, phone: phoneLocation(req.body.phone)
+    }, req.user);
+    await addHistory(conn, id, 'Step Completed', req.user.id, [step.title, step.device_name].filter(Boolean).join(': '));
+    return { message: `${step.title} saved` };
+}));
+
+// The devices attached to the job for its IMEI step, to pick from
+router.get('/:id/device-options', verifyToken, jobAccess(), checklistRoute('Failed to load the devices', async (conn, req) =>
+    jobChecklist.deviceOptions(conn, req.params.id, text(req.query.device_id, 36))));
+
+const MAX_PHOTO_MB = Number(process.env.MAX_STEP_FILE_MB) > 0 ? Number(process.env.MAX_STEP_FILE_MB) : 5;
+const stepFileUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_PHOTO_MB * 1024 * 1024, files: 1 } }).single('file');
+const receiveStepFile = (req, res, next) => handleMulter(stepFileUpload)(req, res, (err) => {
+    if (err?.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ message: `The file is too large. The limit is ${MAX_PHOTO_MB} MB.` });
+    if (err instanceof multer.MulterError) return res.status(400).json({ message: 'Send one file at a time' });
+    next(err);
+});
+// The file's own first bytes, since a name or type can say anything
+const IMAGE_TYPES = {
+    'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8,
+    'image/png': (b) => b.subarray(1, 4).toString() === 'PNG',
+    'image/webp': (b) => b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP'
+};
+const isCsvFile = (file) => /\.csv$/i.test(file.originalname) && !file.buffer.includes(0) // a renamed Excel file has zero bytes
+    && ['text/csv', 'application/csv', 'text/plain', 'application/vnd.ms-excel', 'application/octet-stream'].includes(file.mimetype);
+
+const PHOTO_EXTENSIONS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+router.put('/:id/step-photos/:slot', verifyToken, jobAccess(), requirePermission('projects.technician'), receiveStepFile, async (req, res) => {
+    const { id, slot } = req.params;
+    const item = Object.hasOwn(jobChecklist.PHOTO_ITEMS, slot) ? jobChecklist.PHOTO_ITEMS[slot] : null;
+    if (!item) return res.status(404).json({ message: 'Unknown photo' });
+    if (!req.file) return res.status(400).json({ message: 'Choose a file first' });
+    const isCsv = item.kind === 'csv';
+    if (isCsv ? !isCsvFile(req.file) : !IMAGE_TYPES[req.file.mimetype]?.(req.file.buffer)) {
+        return res.status(400).json({ message: isCsv ? 'Upload a .csv file' : 'The photo must be a JPG, PNG or WEBP image' });
+    }
+    const extension = isCsv ? 'csv' : PHOTO_EXTENSIONS[req.file.mimetype];
+    const mime = isCsv ? 'text/csv' : req.file.mimetype;
+
+    const photo = { slot, deviceId: text(req.body.device_id, 36) };
+    const fileName = `projects/${id}/steps/${slot}_${uuidv4()}.${extension}`;
+    const fileUrl = `https://storage.googleapis.com/${bucket.name}/${fileName}`;
+    let saved = false;
+    let replaced = null;
+    await checklistRoute('Failed to upload the file', async (conn) => {
+        await jobChecklist.findPhoto(conn, id, photo, req.user); // nothing is stored for a job they can't change
+        await bucket.file(fileName).save(req.file.buffer, { metadata: { contentType: mime }, resumable: false });
+        saved = true;
+        replaced = await jobChecklist.savePhoto(conn, id, { ...photo, fileUrl, mime, size: req.file.size }, req.user);
+        return { message: `${item.label} uploaded` };
+    })(req, res);
+    if (res.statusCode === 200) deleteStoredFile(replaced);
+    else if (saved) deleteStoredFile(fileUrl);
+});
+
+// The file itself, for the people who can open the job
+router.get('/:id/step-photos/:slot', verifyToken, jobAccess(), async (req, res) => {
+    try {
+        const photo = await jobChecklist.storedPhoto(pool, req.params.id, { slot: req.params.slot, deviceId: text(req.query.device_id, 36) });
+        const file = photo && storedFile(photo.file_url);
+        if (!file) return res.status(404).json({ message: 'This photo is not there any more' });
+        const [content] = await file.download();
+        res.set({ 'Content-Type': photo.mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+        res.send(content);
+    } catch (err) {
+        console.error('Fetch step photo error:', err.message);
+        res.status(500).json({ message: 'Failed to load the photo' });
+    }
+});
+
+router.delete('/:id/step-photos/:slot', verifyToken, jobAccess(), requirePermission('projects.technician'), async (req, res) => {
+    let removed = null;
+    await checklistRoute('Failed to delete the file', async (conn) => {
+        removed = await jobChecklist.removePhoto(conn, req.params.id, { slot: req.params.slot, deviceId: text(req.query.device_id, 36) }, req.user);
+        return { message: 'Deleted' };
+    })(req, res);
+    if (res.statusCode === 200) deleteStoredFile(removed);
+});
+
+// What the vehicle's GPS device last reported, for the technician's checks and the review page
+router.get('/:id/live', verifyToken, jobAccess(), async (req, res) => {
+    try {
+        const job = await findJob(pool, req.params.id);
+        res.json({ live: job?.truck_number ? await readLiveData(job.truck_number) : null });
+    } catch (err) {
+        if (err.isUserError) return res.status(err.status).json({ message: err.message });
+        console.error('Fetch live data error:', err);
+        res.status(500).json({ message: 'Failed to load the device data' });
+    }
+});
+
+router.delete('/:id', verifyToken, jobAccess({ manage: true }), async (req, res) => {
     const conn = await pool.getConnection();
     try {
         await conn.beginTransaction();
@@ -1141,6 +1505,10 @@ router.delete('/:id', verifyToken, async (req, res) => {
         await conn.query("DELETE FROM project_device_flow_progress WHERE project_device_id IN (SELECT id FROM project_devices_to_fit WHERE project_id = ?)", [id]);
         await conn.query("DELETE FROM project_devices_to_fit WHERE project_id = ?", [id]);
         await conn.query("DELETE FROM installation_projects WHERE id = ?", [id]);
+        for (const table of ['installation_steps', 'installation_step_photos']) {
+            await conn.query(`DELETE FROM ${table} WHERE project_id = ?`, [id])
+                .catch(err => { if (err.code !== 'ER_NO_SUCH_TABLE') throw err; });
+        }
 
 
         await conn.commit();

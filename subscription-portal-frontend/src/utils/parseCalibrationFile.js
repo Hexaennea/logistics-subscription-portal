@@ -8,6 +8,14 @@ export const CALIBRATION_FILE_ACCEPT = [
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 ].join(',');
 
+// An empty sheet to fill in: 0 to 500 litres in steps of 10
+export function downloadCalibrationTemplate() {
+  const sheet = XLSX.utils.json_to_sheet(Array.from({ length: 51 }, (_, i) => ({ liters: i * 10, sensor: '' })));
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet, 'Fuel Calibration');
+  XLSX.writeFile(book, 'Fuel_Calibration_Template.xlsx');
+}
+
 // Header detection, after lower-casing and stripping spaces/BOM/punctuation.
 // Partial matches so headers like "Fuel (L)", "Litres Filled" or "Sensor Value (mV)" are recognised.
 const normalizeKey = (key) => String(key).replace(/^﻿/, '').toLowerCase().replace(/[^a-z0-9]/g, '');

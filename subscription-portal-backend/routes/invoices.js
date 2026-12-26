@@ -1966,7 +1966,16 @@ router.get('/pending-assignments', verifyToken, async (req, res) => {
             SELECT 
                 pi.id, pi.invoice_number, pi.customer_id, ${CUSTOMER_NAME_COLUMNS},
                 pi.total_amount, pi.created_at, pi.estimated_completion_date,
-                pi.status,
+                cust.Address as customer_address, cust.mobile_number as customer_phone, cust.email_address as customer_email,
+                pi.customer_reference,
+                (
+                    SELECT GROUP_CONCAT(DISTINCT COALESCE(d.name, pii.description) ORDER BY 1 SEPARATOR ', ')
+                    FROM portal_invoice_items pii
+                    LEFT JOIN devices d ON (pii.device_id = d.id OR (pii.device_id IS NULL AND LOWER(TRIM(pii.description)) = LOWER(TRIM(d.name))))
+                    WHERE pii.invoice_id = pi.id
+                      AND (LOWER(pii.item_type) IN ('device', 'sim', 'hardware') OR LOWER(d.type) IN ('camera', 'tracker', 'sim', 'controller', 'sensor', 'device', 'hardware'))
+                ) as device_names,
+                pi.status, pi.order_confirmation,
                 pu.name as assigned_coordinator_name,
                 (
                     SELECT GREATEST(
