@@ -13,6 +13,7 @@
 .tk-table tr.clickable { cursor: pointer; } .tk-table tr.clickable:hover { background: var(--primary-light); }
 .tk-code { font-family: ui-monospace, Consolas, monospace; font-size: 0.8rem; font-weight: 600; white-space: nowrap; color: var(--primary); text-decoration: none; } button.tk-code { padding: 0; border: 0; background: none; } :is(a, button).tk-code:hover { text-decoration: underline; }
 .tk-vehicle { font-weight: 600; white-space: nowrap; }
+.tk-assignee { display: inline-flex; align-items: center; gap: 6px; } .tk-assignee button { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; padding: 0; border: 1px solid var(--border-color); border-radius: 8px; background: none; color: var(--primary); } .tk-assignee button:hover { background: var(--primary-light); }
 .tk-clip { display: block; max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tk-unread { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 0 6px; border-radius: 10px; background: #dc2626; color: #fff; font-size: 0.7rem; }
 .tk-status { --tone: 71, 85, 105; display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 20px; background: rgba(var(--tone), 0.1); color: rgb(var(--tone)); font-size: 0.75rem; font-weight: 500; white-space: nowrap; }

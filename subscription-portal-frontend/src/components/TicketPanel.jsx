@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Offcanvas } from 'react-bootstrap';
 import axios from 'axios';
 import { Check, FileText, Lock, Paperclip, Pencil, Send, X } from 'lucide-react';
 import { API_URL } from '../config';
 import { useAuth } from '../App';
 import { buildSteps, errorMessage } from '../pages/technician/jobHelpers';
-import { statusOf, typeOf, TYPES } from '../utils/tickets';
+import { canChangeTechnician, statusOf, typeOf, TYPES } from '../utils/tickets';
 import { etaError, todayInputMin } from '../utils/validation';
 import { showToast } from '../utils/alerts';
 import StepPhotos from './StepPhoto';
@@ -365,7 +365,7 @@ export function DecisionForm({ job, decision, onBack, onDone }) {
   );
 }
 
-function TicketInfo({ job, refresh, onChanged, onClose }) {
+function TicketInfo({ job, pickTechnician, refresh, onChanged, onClose }) {
   const [mode, setMode] = useState('view'); // view, edit, approve, rework, cancel
   const [technicians, setTechnicians] = useState(null); // null while loading
   const [technicianId, setTechnicianId] = useState('');
@@ -374,7 +374,7 @@ function TicketInfo({ job, refresh, onChanged, onClose }) {
 
   const status = statusOf(job);
   const type = typeOf(job);
-  const canAssign = ['waiting', 'needs_technician', 'accepted'].includes(status); // until the work starts
+  const canAssign = canChangeTechnician(status);
   const canCancel = !['closed', 'cancelled'].includes(status);
   const steps = buildSteps(job);
   const devices = job.devicesToFit || [];
@@ -393,6 +393,11 @@ function TicketInfo({ job, refresh, onChanged, onClose }) {
     }
   }, []);
   useEffect(() => { if (canAssign) loadTechnicians(); }, [canAssign, loadTechnicians]);
+
+  // Opened with the edit button beside the technician: go straight to the technician list
+  const technicianSelect = useRef(null);
+  const techniciansLoaded = technicians !== null;
+  useEffect(() => { if (pickTechnician && techniciansLoaded) technicianSelect.current?.focus(); }, [pickTechnician, techniciansLoaded]);
 
   const markRead = useCallback(() => { refresh(); onChanged(); }, [refresh, onChanged]);
   const saved = async () => { await refresh(); onChanged(); setMode('view'); };
@@ -443,7 +448,7 @@ function TicketInfo({ job, refresh, onChanged, onClose }) {
         {canAssign && (
           <label className="tp-field">
             {job.technician_id ? 'Change technician (the new one accepts the job again)' : 'Assign technician'}
-            <select className="form-select" value={technicianId} onChange={e => { setTechnicianId(e.target.value); setError(''); }} disabled={technicians === null}>
+            <select ref={technicianSelect} className="form-select" value={technicianId} onChange={e => { setTechnicianId(e.target.value); setError(''); }} disabled={technicians === null}>
               <option value="">{technicians === null ? 'Loading technicians...' : options.length ? 'Choose a technician' : 'No active technicians'}</option>
               {options.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
@@ -473,7 +478,7 @@ function TicketInfo({ job, refresh, onChanged, onClose }) {
   );
 }
 
-function TicketLoader({ ticketId, onClose, onChanged }) {
+function TicketLoader({ ticketId, pickTechnician, onClose, onChanged }) {
   const [job, setJob] = useState(null);
   const [error, setError] = useState('');
 
@@ -501,7 +506,7 @@ function TicketLoader({ ticketId, onClose, onChanged }) {
           <p>Everything about this job, from raising it to now.</p>
         </div>
       </Offcanvas.Header>
-      {job ? <TicketInfo job={job} refresh={load} onChanged={onChanged} onClose={onClose} />
+      {job ? <TicketInfo job={job} pickTechnician={pickTechnician} refresh={load} onChanged={onChanged} onClose={onClose} />
         : error ? (
           <div className="tk-empty" role="alert">
             <p className="text-danger">{error}</p>
@@ -515,12 +520,12 @@ function TicketLoader({ ticketId, onClose, onChanged }) {
 /**
  * One ticket in a panel on the right, like App_Sub's: job, customer, invoice, steps, photos, messages
  * and timeline. The coordinator assigns the technician, edits, approves or sends the job back here.
- * Open while `ticketId` is set; `onChanged` lets the list behind it load again.
+ * Open while `ticketId` is set; `pickTechnician` opens it on the technician list; `onChanged` lets the list behind it load again.
  */
-export default function TicketPanel({ ticketId, onClose, onChanged }) {
+export default function TicketPanel({ ticketId, pickTechnician = false, onClose, onChanged }) {
   return (
     <Offcanvas show={Boolean(ticketId)} onHide={onClose} placement="end" className="tp-panel">
-      {ticketId && <TicketLoader key={ticketId} ticketId={ticketId} onClose={onClose} onChanged={onChanged} />}
+      {ticketId && <TicketLoader key={ticketId} ticketId={ticketId} pickTechnician={pickTechnician} onClose={onClose} onChanged={onChanged} />}
     </Offcanvas>
   );
 }

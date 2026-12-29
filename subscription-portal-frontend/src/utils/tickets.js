@@ -20,6 +20,9 @@ const PROJECT_STATUS = {
 
 export const typeOf = (project) => (Number(project.is_service_project) ? 'service' : 'installation');
 
+// The technician can be given or changed until the work starts
+export const canChangeTechnician = (status) => ['waiting', 'needs_technician', 'accepted'].includes(status);
+
 // An unfinished ticket of a cancelled invoice is cancelled too
 export const statusOf = (project) => {
   const status = PROJECT_STATUS[project.status];

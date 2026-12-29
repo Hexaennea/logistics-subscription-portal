@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import axios from 'axios';
-import { ChevronLeft, ChevronRight, MessageCircle, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessageCircle, Pencil, Search } from 'lucide-react';
 import { API_URL } from '../config';
 import { useAuth } from '../App';
 import InvoicePanel from '../components/InvoicePanel';
 import TicketPanel from '../components/TicketPanel';
 import StatusBadge from '../components/TicketStatusBadge';
 import SkeletonLoader from '../components/SkeletonLoader';
-import { STATUSES, TYPES, statusOf, typeOf } from '../utils/tickets';
+import { STATUSES, TYPES, canChangeTechnician, statusOf, typeOf } from '../utils/tickets';
 import '../tickets.css';
 
 const PAGE_SIZE = 20;
@@ -79,6 +79,7 @@ const pageItems = (page, total) => {
 export default function Tickets() {
   const { checkPermission } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const { id: openTicket } = useParams(); // /projects/:id opens the ticket's panel over the list
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -137,7 +138,18 @@ export default function Tickets() {
       {row.unread > 0 && <span className="tk-unread" title={`${row.unread} unread messages`}><MessageCircle size={11} /> {row.unread}</span>}
     </>
   );
-  const assignee = (row) => row.assignee || <span className="tk-muted">Nobody yet</span>;
+  const assignee = (row) => (
+    <span className="tk-assignee">
+      {row.assignee || <span className="tk-muted">Nobody yet</span>}
+      {!row.toRaise && canChangeTechnician(row.status) && (
+        <button
+          type="button" title={row.assignee ? 'Change technician' : 'Assign technician'}
+          aria-label={`${row.assignee ? 'Change' : 'Assign'} technician of ${row.code}`}
+          onClick={e => { e.stopPropagation(); navigate(row.to, { state: { pickTechnician: true } }); }}
+        ><Pencil size={14} /></button>
+      )}
+    </span>
+  );
 
   if (loading && rows.length === 0) return <SkeletonLoader type="page" rows={8} cols={7} />;
 
@@ -225,7 +237,7 @@ export default function Tickets() {
         )}
       </div>
 
-      <TicketPanel ticketId={openTicket} onClose={() => navigate('/projects')} onChanged={load} />
+      <TicketPanel ticketId={openTicket} pickTechnician={Boolean(location.state?.pickTechnician)} onClose={() => navigate('/projects')} onChanged={load} />
       <InvoicePanel row={openInvoice} canAssign={canRaise} onClose={() => setOpenInvoice(null)} onAssigned={() => { setOpenInvoice(null); load(); }} />
     </div>
   );
