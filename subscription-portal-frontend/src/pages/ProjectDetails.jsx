@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import axios from 'axios';
 import { API_URL } from '../config';
+import { technicianLabel } from '../utils/technicians';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../App';
 import { CheckSquare, UploadCloud, MessageSquare, Clock, User, CheckCircle, AlertCircle, X, Download, Image as ImageIcon, Wrench, ArrowLeft, Trash2, Paperclip, Search, Settings, ChevronDown, ChevronUp, Lock } from 'lucide-react';
@@ -730,7 +731,7 @@ export default function ProjectDetails() {
   );
   const technicianOptions = portalUsers
     .filter(u => u.role === 'Technician' && String(u.id) !== String(project.technician_id))
-    .map(u => ({ value: u.id, label: u.name }));
+    .map(u => ({ value: u.id, label: technicianLabel(u) }));
 
   const allMainDevices = (project?.devicesToFit || []).filter(d => d.device_type !== 'sim');
   const allSims = (project?.devicesToFit || []).filter(d => d.device_type === 'sim');
@@ -890,7 +891,7 @@ export default function ProjectDetails() {
                 <label className="form-label small text-muted mb-1">Technician</label>
                 <select className="form-select form-control-premium" value={editData.technician_id} onChange={e => setEditData({ ...editData, technician_id: e.target.value })}>
                   <option value="">Select Technician...</option>
-                  {portalUsers.filter(u => u.role === 'Technician').map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                  {portalUsers.filter(u => u.role === 'Technician').map(u => <option key={u.id} value={u.id}>{technicianLabel(u)}</option>)}
                 </select>
               </div>
               <div className="col-md-6">

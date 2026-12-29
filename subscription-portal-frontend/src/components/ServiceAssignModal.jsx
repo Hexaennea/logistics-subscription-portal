@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import axios from 'axios';
 import Select from './AppSelect';
 import { API_URL } from '../config';
+import { technicianLabel } from '../utils/technicians';
 import { useAuth } from '../App';
 import { etaError, todayInputMin } from '../utils/validation';
 import { showToast } from '../utils/alerts';
@@ -57,8 +58,8 @@ export default function ServiceAssignModal({ invoice, onClose, onAssigned, embed
       <div className="mb-3">
         <label className="form-label small fw-semibold mb-1">Technician <span className="text-danger">*</span></label>
         <Select
-          options={technicians.map(t => ({ value: t.id, label: t.name }))}
-          value={technicians.filter(t => t.id === form.technician_id).map(t => ({ value: t.id, label: t.name }))[0] || null}
+          options={technicians.map(t => ({ value: t.id, label: technicianLabel(t) }))}
+          value={technicians.filter(t => t.id === form.technician_id).map(t => ({ value: t.id, label: technicianLabel(t) }))[0] || null}
           onChange={(opt) => setForm(prev => ({ ...prev, technician_id: opt ? opt.value : '' }))}
           placeholder="Select Technician..."
           noOptionsMessage={() => 'No active technicians found'}

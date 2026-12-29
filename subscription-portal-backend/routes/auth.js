@@ -88,6 +88,36 @@ router.get('/me', verifyToken, async (req, res) => {
     }
 });
 
+// ─── ONLINE / OFFLINE ────────────────────────────────────────────────────────
+// Online = the technician can be given new jobs. Only technicians have it, and each sets their own.
+const technicianOnly = (req, res, next) => (req.user.role === TECHNICIAN_ROLE
+    ? next()
+    : res.status(403).json({ message: 'Only technicians can go online or offline' }));
+
+router.get('/me/online', verifyToken, technicianOnly, async (req, res) => {
+    try {
+        const [[row]] = await pool.query("SELECT is_online FROM `portal_users` WHERE id = ? LIMIT 1", [req.user.id]);
+        res.json({ is_online: Boolean(row?.is_online) });
+    } catch (err) {
+        console.error("Fetch online status error:", err.message);
+        res.status(500).json({ message: 'Internal server error fetching the online status' });
+    }
+});
+
+router.put('/me/online', verifyToken, technicianOnly, async (req, res) => {
+    const { is_online } = req.body;
+    if (typeof is_online !== 'boolean') {
+        return res.status(400).json({ message: 'is_online must be true or false' });
+    }
+    try {
+        await pool.query("UPDATE `portal_users` SET is_online = ? WHERE id = ?", [is_online ? 1 : 0, req.user.id]);
+        res.json({ is_online });
+    } catch (err) {
+        console.error("Update online status error:", err.message);
+        res.status(500).json({ message: 'Internal server error updating the online status' });
+    }
+});
+
 // ─── LOGOUT ──────────────────────────────────────────────────────────────────
 router.post('/logout', verifyToken, async (req, res) => {
     try {
@@ -111,10 +141,10 @@ router.get('/users', verifyToken, requirePermission(['users.view', 'users.invite
         const canViewAll = !technicianOnly && await userHasPermission(req.user, 'users.view');
         const [rows] = canViewAll
             ? await pool.query(
-                "SELECT id, email, name, role, is_active, created_at FROM `portal_users` ORDER BY created_at DESC"
+                "SELECT id, email, name, role, is_active, is_online, created_at FROM `portal_users` ORDER BY created_at DESC"
             )
             : await pool.query(
-                "SELECT id, email, name, role, is_active, created_at FROM `portal_users` WHERE role = ? ORDER BY created_at DESC",
+                "SELECT id, email, name, role, is_active, is_online, created_at FROM `portal_users` WHERE role = ? ORDER BY created_at DESC",
                 [TECHNICIAN_ROLE]
             );
         res.json(rows);
@@ -130,7 +160,7 @@ router.get('/users', verifyToken, requirePermission(['users.view', 'users.invite
 router.get('/users/assignable', verifyToken, async (req, res) => {
     try {
         const [rows] = await pool.query(
-            "SELECT id, email, name, role, is_active FROM `portal_users` WHERE is_active = 1 ORDER BY name ASC"
+            "SELECT id, email, name, role, is_active, is_online FROM `portal_users` WHERE is_active = 1 ORDER BY name ASC"
         );
         res.json(rows);
     } catch (err) {

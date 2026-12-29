@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import * as XLSX from 'xlsx';
 import { API_URL } from '../config';
+import { technicianLabel } from '../utils/technicians';
 import { showAlert } from '../utils/alerts';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import { parseCalibrationFile, CALIBRATION_FILE_ACCEPT } from '../utils/parseCalibrationFile';
@@ -1298,7 +1299,7 @@ export default function DeviceDetails() {
                 </p>
                 <label className="form-label small fw-semibold mb-1">New Technician <span className="text-danger">*</span></label>
                 <Select
-                  options={technicians.filter(t => String(t.id) !== String(installationProject.technician_id)).map(t => ({ value: t.id, label: t.name }))}
+                  options={technicians.filter(t => String(t.id) !== String(installationProject.technician_id)).map(t => ({ value: t.id, label: technicianLabel(t) }))}
                   value={reassignForm.technician_id ? { value: reassignForm.technician_id, label: technicians.find(t => t.id === reassignForm.technician_id)?.name } : null}
                   onChange={opt => setReassignForm(prev => ({ ...prev, technician_id: opt ? opt.value : '' }))}
                   placeholder="Select Technician..."

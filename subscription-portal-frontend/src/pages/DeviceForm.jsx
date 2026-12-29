@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { API_URL } from '../config';
+import { technicianLabel } from '../utils/technicians';
 import { useAuth } from '../App';
 import Select from '../components/AppSelect';
 import CreatableSelect from 'react-select/creatable';
@@ -619,8 +620,8 @@ export default function DeviceForm({ invoice, onAssigned, guardRef }) {
         <div className="col-md-6">
           <label className="form-label text-muted fw-semibold">Technician *</label>
           <Select
-            options={portalUsers.filter(u => u.role === 'Technician').map(u => ({ value: u.id, label: u.name }))}
-            value={portalUsers.map(u => ({ value: u.id, label: u.name })).find(o => o.value === projectData.technician_id)}
+            options={portalUsers.filter(u => u.role === 'Technician').map(u => ({ value: u.id, label: technicianLabel(u) }))}
+            value={portalUsers.map(u => ({ value: u.id, label: technicianLabel(u) })).find(o => o.value === projectData.technician_id)}
             onChange={(opt) => setProjectData({ ...projectData, technician_id: opt ? opt.value : '' })}
             placeholder="Select Technician..."
             isClearable

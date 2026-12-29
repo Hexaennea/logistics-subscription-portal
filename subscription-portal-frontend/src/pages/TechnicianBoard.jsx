@@ -5,6 +5,7 @@ import axios from 'axios';
 import { ArrowLeft, ChevronRight, Mail, Search, Wrench } from 'lucide-react';
 import { API_URL } from '../config';
 import { useAuth } from '../App';
+import Availability from '../components/Availability';
 import { Detail, Photos, Steps, Timeline } from '../components/TicketPanel';
 import MyTickets from './technician/MyTickets';
 import { ErrorCard, JobStatus, ListLoading } from './technician/TechnicianUi';
@@ -38,7 +39,10 @@ function Person({ technician, heading: Heading = 'h3' }) {
         <small className="d-block text-truncate"><Mail size={13} /> {technician.email || 'No email'}</small>
         {technician.created_at && <small className="d-block">Joined {formatDate(technician.created_at)}</small>}
       </div>
-      <span className={`tech-status ${technician.is_active ? 'success' : ''}`}>{technician.is_active ? 'Active' : 'Inactive'}</span>
+      <div className="d-flex flex-column align-items-end gap-1 flex-shrink-0">
+        <span className={`tech-status ${technician.is_active ? 'success' : ''}`}>{technician.is_active ? 'Active' : 'Inactive'}</span>
+        <Availability technician={technician} />
+      </div>
     </div>
   );
 }

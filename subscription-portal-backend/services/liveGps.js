@@ -1,6 +1,9 @@
 // What a vehicle's GPS device last reported, and the checks a technician's step needs to pass.
 // With GPS_API_URL in .env it is read from the live GPS API; without it, from the
 // truck_live_location_fuel table (LIVE_DATA_DB names another database on the same server).
+// GPS_SIMULATOR=on in .env uses made-up readings instead, for testing (gpsSimulator.js).
+
+const simulator = require('./gpsSimulator');
 
 const API_URL = (process.env.GPS_API_URL || '').trim().replace(/\/+$/, '');
 const LIVE_DB = /^\w+$/.test(process.env.LIVE_DATA_DB || '') ? `\`${process.env.LIVE_DATA_DB}\`.` : '';
@@ -38,8 +41,14 @@ function toLiveData(record, now = Date.now()) {
     };
 }
 
-/** The vehicle's live data, or null when there is no record. Throws when it can't be read. */
-async function getLiveData(db, truckNumber) {
+/** The live data of the job's vehicle, or null when there is no record. Throws when it can't be read. */
+async function getLiveData(db, job) {
+    if (simulator.isOn()) {
+        const simulated = await simulator.read(db, job.id);
+        return { ...toLiveData(simulated.record), simulator: simulated.simulator };
+    }
+    const truckNumber = job.truck_number;
+    if (!truckNumber) return null;
     if (API_URL) {
         // No login token or cookie is sent: this is another server
         const response = await fetch(`${API_URL}/api/trucks/live-location-fuel/${encodeURIComponent(truckNumber)}`, {

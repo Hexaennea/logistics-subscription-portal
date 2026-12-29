@@ -5,11 +5,17 @@ import usePhoneLocation, { distanceMetres } from '../../hooks/usePhoneLocation';
 import StepPhotos from '../../components/StepPhoto';
 import '../../tickets.css';
 import PhotoChecklist from './PhotoChecklist';
+import SimulatorCard from './SimulatorCard';
 import { completeChecklistStep, errorMessage, formatDate, getDeviceOptions, RELAY_SKIPPED } from './jobHelpers';
 
 const NEAR_METRES = 300; // how close the device must be to the phone (or the phone's accuracy, if worse)
 const NEEDED_IGNITION = { POWER_CHECK_ONE: true, POWER_CHECK_TWO: false };
 const LIVE_STEPS = ['CONNECTIVITY', 'POWER_CHECK_ONE', 'POWER_CHECK_TWO', 'LOCATION'];
+
+// The simulator's switches that matter to each step (testing only)
+const SIMULATED = {
+  CONNECTIVITY: ['active', 'power', 'signal', 'fuel'], POWER_CHECK_ONE: ['ignition'], POWER_CHECK_TWO: ['ignition'], LOCATION: ['near'], RELAY: ['relay']
+};
 
 const VEHICLES = [
   ['Truck', Truck], ['Trailer', Caravan], ['Tipper', Shovel], ['Tanker', Droplet],
@@ -94,6 +100,7 @@ function LiveCard({ job, data, needed }) {
             {reading('Ignition', live.ignition === null ? 'Unknown' : live.ignition ? 'On' : 'Off', !checksIgnition ? '' : live.ignition === needed ? 'good' : 'bad')}
             {reading('Power', live.external_power ? 'True' : 'False', live.external_power ? 'good' : checksIgnition ? '' : 'bad')}
             {reading('Vehicle status', capitalize(live.vehicle_status) || '—')}
+            {live.simulator?.switches.some(s => s.key === 'fuel') && reading('Fuel sensor', live.fuel_sensor)}
             {reading('Vehicle speed', live.speed === null ? '—' : `${live.speed} km/h`)}
             {reading('Location', live.place || '—', '', true)}
           </dl>
@@ -211,6 +218,7 @@ export default function ChecklistStep(props) {
     );
   }
   if (step.data.key === 'LOCATION') return <LocationStep {...props} />;
+  if (step.data.key === 'RELAY' && step.data.relay_expected) return <RelayStep {...props} />;
   if (LIVE_STEPS.includes(step.data.key)) return <LiveStep key={job.id} {...props} />;
   return <StepForm {...props} />;
 }
@@ -218,12 +226,20 @@ export default function ChecklistStep(props) {
 function LiveStep(props) {
   const data = useLiveData(props.job.id);
   const { key } = props.step.data;
-  return <StepForm {...props} checks={liveChecks(key, data.live)} live={<LiveCard job={props.job} data={data} needed={NEEDED_IGNITION[key]} />} waiting={Boolean(data.live)} reloadLive={data.reload} />;
+  return <StepForm {...props} checks={liveChecks(key, data.live)} live={<><SimulatorCard jobId={props.job.id} data={data} only={SIMULATED[key]} /><LiveCard job={props.job} data={data} needed={NEEDED_IGNITION[key]} /></>} waiting={Boolean(data.live)} reloadLive={data.reload} />;
 }
 function LocationStep(props) {
   const data = useLiveData(props.job.id);
-  const phone = usePhoneLocation();
-  return <StepForm {...props} checks={liveChecks('LOCATION', data.live, phone)} live={<LocationCards data={data} phone={phone} />} waiting={Boolean(data.live)} reloadLive={data.reload} phone={phone} />;
+  const ownPhone = usePhoneLocation();
+  const simulated = data.live?.simulator?.phone;
+  const phone = simulated ? { ...ownPhone, ...simulated, status: 'found' } : ownPhone;
+  return <StepForm {...props} checks={liveChecks('LOCATION', data.live, phone)} live={<><SimulatorCard jobId={props.job.id} data={data} only={SIMULATED.LOCATION} /><LocationCards data={data} phone={phone} /></>} waiting={Boolean(data.live)} reloadLive={data.reload} phone={phone} />;
+}
+
+// The relay is checked by hand; with the simulator there is a relay to cut and restore
+function RelayStep(props) {
+  const data = useLiveData(props.job.id);
+  return <StepForm {...props} live={<SimulatorCard jobId={props.job.id} data={data} only={SIMULATED.RELAY} />} />;
 }
 
 function StepForm({ job, step, number, total, notice, reload, onBack, onNext, checks = [], live, waiting, reloadLive, phone }) {

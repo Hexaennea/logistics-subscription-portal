@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BellRing, CalendarDays, ChevronDown, ChevronRight, Clock, MessageCircle, Phone, Search } from 'lucide-react';
 import JobScreen from './JobScreen';
+import RejectForm from './RejectForm';
 import { JobStatus, ErrorCard, ListLoading } from './TechnicianUi';
 import { errorMessage, formatDate, getMyJobs, isFinished, jobStatus, setJobStatus, statusInfo, vehicleName } from './jobHelpers';
 import { showToast } from '../../utils/alerts';
@@ -48,6 +49,7 @@ export default function MyTickets({ technicianId = null, onOpenJob }) {
   const [chip, setChip] = useState('all');
   const [showNew, setShowNew] = useState(!board);
   const [acceptingId, setAcceptingId] = useState(null);
+  const [rejectJob, setRejectJob] = useState(null); // the new job being rejected
 
   const load = useCallback(async () => {
     try {
@@ -82,6 +84,12 @@ export default function MyTickets({ technicianId = null, onOpenJob }) {
     }
   };
 
+  const rejected = () => {
+    showToast('Job rejected', 'The coordinator gets your reason', 'success');
+    setRejectJob(null);
+    load();
+  };
+
   const newJobs = jobs.filter(j => jobStatus(j) === 'Assigned');
   const term = search.trim().toLowerCase();
   const activeChip = CHIPS.find(c => c.value === chip);
@@ -90,6 +98,7 @@ export default function MyTickets({ technicianId = null, onOpenJob }) {
 
   return (
     <>
+      {rejectJob && <RejectForm key={rejectJob.id} job={rejectJob} onCancel={() => setRejectJob(null)} onDone={rejected} onPage />}
       {loading ? <ListLoading /> : error && jobs.length === 0 ? <ErrorCard message={error} onRetry={load} /> : (
         <>
           <section className={`tech-new ${newJobs.length ? 'has-jobs' : ''}`} aria-labelledby="new-jobs">
@@ -115,9 +124,12 @@ export default function MyTickets({ technicianId = null, onOpenJob }) {
                     </span>
                   </button>
                   {board ? <ChevronRight size={16} /> : (
-                    <button type="button" className="btn btn-primary rounded-pill px-3" onClick={() => accept(job)} disabled={acceptingId !== null}>
-                      {acceptingId === job.id ? 'Accepting…' : 'Accept'}
-                    </button>
+                    <div className="tech-new-actions">
+                      <button type="button" className="btn btn-outline-danger rounded-pill" onClick={() => setRejectJob(job)} disabled={acceptingId !== null}>Reject</button>
+                      <button type="button" className="btn btn-primary rounded-pill" onClick={() => accept(job)} disabled={acceptingId !== null}>
+                        {acceptingId === job.id ? 'Accepting…' : 'Accept'}
+                      </button>
+                    </div>
                   )}
                 </div>
               );

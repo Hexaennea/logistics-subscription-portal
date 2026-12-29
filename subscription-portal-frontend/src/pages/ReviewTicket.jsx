@@ -28,6 +28,7 @@ function DeviceHealth({ job }) {
         <>
           {error ? <p className="text-danger" role="alert">{error} <button type="button" className="btn btn-link btn-sm p-0 align-baseline" onClick={reload}>Retry</button></p>
             : !live && <p className="tk-muted">No GPS data for this vehicle yet.</p>}
+          {live?.simulator && <p className="alert alert-warning py-2 px-3 small">Simulated test data, not the real device.</p>}
           <dl className="tp-details">
             {live && (
               <>

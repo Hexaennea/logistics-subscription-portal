@@ -8,6 +8,7 @@ import { buildSteps, errorMessage } from '../pages/technician/jobHelpers';
 import { canChangeTechnician, statusOf, typeOf, TYPES } from '../utils/tickets';
 import { etaError, todayInputMin } from '../utils/validation';
 import { showToast } from '../utils/alerts';
+import { technicianLabel } from '../utils/technicians';
 import StepPhotos from './StepPhoto';
 import TicketStatusBadge from './TicketStatusBadge';
 import '../tickets.css';
@@ -195,9 +196,11 @@ const EVENTS = {
   Accepted: 'Technician accepted the job', 'In Progress': 'Work started', 'Waiting Approval': 'Submitted for review',
   'Changes Requested': 'Sent back for rework', Approved: 'Approved', Completed: 'Completed', 'Step Completed': 'Step completed', Cancelled: 'Cancelled'
 };
+// A technician who didn't take the job: saved as "Rejected by <name>: <reason>"
+const isRejection = (h) => h?.status === 'Assigned' && /^Rejected by /.test(h.remarks || '');
 export function Timeline({ history }) {
   const events = history.map((h, index) => ({
-    ...h, title: EVENTS[h.status] || (h.status !== 'Assigned' ? h.status : index === 0 ? 'Ticket raised' : 'Technician changed')
+    ...h, title: EVENTS[h.status] || (h.status !== 'Assigned' ? h.status : index === 0 ? 'Ticket raised' : isRejection(h) ? 'Technician rejected the job' : 'Technician changed')
   })).reverse(); // newest first
   return (
     <Section title="Timeline" aside={`${events.length} ${events.length === 1 ? 'event' : 'events'}`}>
@@ -422,6 +425,8 @@ function TicketInfo({ job, pickTechnician, refresh, onChanged, onClose }) {
 
   const options = (technicians || []).filter(t => String(t.id) !== String(job.technician_id));
   const raised = job.history?.[0];
+  const lastEvent = (job.history || []).at(-1);
+  const rejection = status === 'needs_technician' && isRejection(lastEvent) && lastEvent;
   const lastRework = status === 'rework' && [...(job.history || [])].reverse().find(h => h.status === 'Changes Requested');
   return (
     <>
@@ -431,6 +436,7 @@ function TicketInfo({ job, pickTechnician, refresh, onChanged, onClose }) {
           <TicketStatusBadge row={{ status, type }} />
           {canAssign && <button type="button" className="btn btn-outline-secondary btn-sm ms-auto d-inline-flex align-items-center gap-1" onClick={() => setMode('edit')}><Pencil size={14} /> Edit</button>}
         </div>
+        {rejection && <div className="alert alert-danger py-2 px-3 mb-0 small"><strong>{rejection.remarks}</strong><span className="d-block">Choose another technician below.</span></div>}
         {lastRework?.remarks && <div className="alert alert-danger py-2 px-3 mb-0 small"><strong>Sent back:</strong> {lastRework.remarks}</div>}
 
         <dl className="tp-details">
@@ -450,7 +456,7 @@ function TicketInfo({ job, pickTechnician, refresh, onChanged, onClose }) {
             {job.technician_id ? 'Change technician (the new one accepts the job again)' : 'Assign technician'}
             <select ref={technicianSelect} className="form-select" value={technicianId} onChange={e => { setTechnicianId(e.target.value); setError(''); }} disabled={technicians === null}>
               <option value="">{technicians === null ? 'Loading technicians...' : options.length ? 'Choose a technician' : 'No active technicians'}</option>
-              {options.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              {options.map(t => <option key={t.id} value={t.id}>{technicianLabel(t)}</option>)}
             </select>
           </label>
         )}

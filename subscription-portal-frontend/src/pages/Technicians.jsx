@@ -5,6 +5,8 @@ import { HardHat, Search, UserPlus } from 'lucide-react';
 import { API_URL } from '../config';
 import { useAuth } from '../App';
 import SkeletonLoader from '../components/SkeletonLoader';
+import Availability from '../components/Availability';
+import { isOnline } from '../utils/technicians';
 
 const COUNTS = [
   { key: 'waiting', label: 'New', match: s => s === 'Assigned' },
@@ -27,6 +29,7 @@ export default function Technicians() {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('name');
+  const [availability, setAvailability] = useState('all'); // all, online, offline
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -53,6 +56,7 @@ export default function Technicians() {
 
   const term = search.trim().toLowerCase();
   const rows = technicians
+    .filter(t => availability === 'all' || isOnline(t) === (availability === 'online'))
     .filter(t => !term || `${t.name} ${t.email}`.toLowerCase().includes(term))
     .sort(SORTS[sort].compare);
 
@@ -74,6 +78,11 @@ export default function Technicians() {
             <Search className="position-absolute top-50 translate-middle-y text-muted" size={18} style={{ left: '15px' }} />
             <input className="form-control form-control-premium ps-5" placeholder="Name or email" aria-label="Search technicians" value={search} onChange={e => setSearch(e.target.value)} />
           </div>
+          <select className="form-select form-control-premium" style={{ maxWidth: '150px' }} aria-label="Availability" value={availability} onChange={e => setAvailability(e.target.value)}>
+            <option value="all">Anyone</option>
+            <option value="online">Online</option>
+            <option value="offline">Offline</option>
+          </select>
           <select className="form-select form-control-premium" style={{ maxWidth: '220px' }} aria-label="Sort" value={sort} onChange={e => setSort(e.target.value)}>
             {Object.entries(SORTS).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
           </select>
@@ -91,6 +100,7 @@ export default function Technicians() {
             <table className="table table-hover align-middle mb-0">
               <thead><tr>
                 <th className="py-3 px-3">Name</th>
+                <th className="py-3 px-3">Availability</th>
                 {COUNTS.map(c => <th key={c.key} className="py-3 px-3 text-end">{c.label}</th>)}
                 <th className="py-3 px-3">Status</th>
               </tr></thead>
@@ -98,6 +108,7 @@ export default function Technicians() {
                 {rows.map(t => (
                   <tr key={t.id} style={{ opacity: t.is_active ? 1 : 0.6 }}>
                     <td className="px-3 py-3"><div className="fw-semibold">{t.name}</div><div className="small text-muted text-break">{t.email}</div></td>
+                    <td className="px-3 py-3"><Availability technician={t} /></td>
                     {COUNTS.map(c => <td key={c.key} className="px-3 py-3 text-end">{t[c.key]}</td>)}
                     <td className="px-3 py-3"><span className={`badge rounded-pill ${t.is_active ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}`}>{t.is_active ? 'Active' : 'Inactive'}</span></td>
                   </tr>

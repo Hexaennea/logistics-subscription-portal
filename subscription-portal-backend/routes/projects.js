@@ -7,6 +7,7 @@ const { bucket } = require('../services/gcs');
 const { getDeviceFlowSteps, saveFlowStepProgress } = require('../services/deviceFlows');
 const jobChecklist = require('../services/jobChecklist');
 const liveGps = require('../services/liveGps');
+const gpsSimulator = require('../services/gpsSimulator');
 const multer = require('multer');
 
 const router = express.Router();
@@ -1364,9 +1365,9 @@ const deleteStoredFile = (url) => {
 const text = (value, max) => String(value ?? '').trim().slice(0, max);
 
 const LIVE_FAILED = "The live GPS data can't be read right now. Try again in a minute.";
-async function readLiveData(truckNumber) {
+async function readLiveData(job) {
     try {
-        return await liveGps.getLiveData(pool, truckNumber);
+        return await liveGps.getLiveData(pool, job);
     } catch (err) {
         console.error('Live GPS data error:', err.message);
         throw jobChecklist.problem(502, LIVE_FAILED);
@@ -1385,13 +1386,13 @@ router.post('/:id/steps/:stepKey/complete', verifyToken, requirePermission('proj
     let live = null;
     if (liveGps.isLiveStep(stepKey)) {
         const job = await findJob(conn, id);
-        if (job && isAssignedTo(req.user, job) && job.truck_number) live = await readLiveData(job.truck_number);
+        if (job && isAssignedTo(req.user, job)) live = await readLiveData(job);
     }
     const step = await jobChecklist.completeStep(conn, id, {
         stepKey, deviceId: text(req.body.device_id, 36), notes: text(req.body.notes, 1000),
-        identifier: text(req.body.device_identifier, 100), live, phone: phoneLocation(req.body.phone)
+        identifier: text(req.body.device_identifier, 100), live, phone: live?.simulator?.phone || phoneLocation(req.body.phone)
     }, req.user);
-    await addHistory(conn, id, 'Step Completed', req.user.id, [step.title, step.device_name].filter(Boolean).join(': '));
+    await addHistory(conn, id, 'Step Completed', req.user.id, [step.title, step.device_name].filter(Boolean).join(': ') + (live?.simulator ? ' (simulated data)' : ''));
     return { message: `${step.title} saved` };
 }));
 
@@ -1472,11 +1473,25 @@ router.delete('/:id/step-photos/:slot', verifyToken, jobAccess(), requirePermiss
 router.get('/:id/live', verifyToken, jobAccess(), async (req, res) => {
     try {
         const job = await findJob(pool, req.params.id);
-        res.json({ live: job?.truck_number ? await readLiveData(job.truck_number) : null });
+        res.json({ live: job ? await readLiveData(job) : null });
     } catch (err) {
         if (err.isUserError) return res.status(err.status).json({ message: err.message });
         console.error('Fetch live data error:', err);
         res.status(500).json({ message: 'Failed to load the device data' });
+    }
+});
+
+// Testing only: changes what the simulated device of the technician's job reports (GPS_SIMULATOR=on)
+router.put('/:id/simulator', verifyToken, async (req, res) => {
+    if (!gpsSimulator.isOn()) return res.status(404).json({ message: 'The simulator is off' });
+    try {
+        const job = await findJob(pool, req.params.id);
+        if (!job || !isAssignedTo(req.user, job)) return res.status(403).json({ message: 'This job is not assigned to you' });
+        if (!gpsSimulator.change(job.id, req.body?.key, req.body?.value)) return res.status(400).json({ message: 'Unknown simulator setting' });
+        res.json({ message: 'Simulator updated' });
+    } catch (err) {
+        console.error('Simulator error:', err);
+        res.status(500).json({ message: 'Failed to change the simulator' });
     }
 });
 

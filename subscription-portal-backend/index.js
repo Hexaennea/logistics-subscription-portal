@@ -12,6 +12,7 @@ if (require.main === module) {
         console.log(`=======================================================`);
         console.log(`🚀 Subscription Portal Backend running on http://localhost:${PORT}`);
         console.log(`📈 Health check available at: http://localhost:${PORT}/health`);
+        if (require('./services/gpsSimulator').isOn()) console.log('🧪 GPS simulator is ON: the technician checklist uses test data');
         console.log(`=======================================================`);
     });
 
