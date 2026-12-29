@@ -42,7 +42,7 @@ const CONFIRM_ACTIONS = {
 const ONGOING_STATUSES = ['Assigned', 'Accepted', 'In Progress', 'Changes Requested'];
 
 // reviewOnly: the Tickets Review page, with only the jobs technicians submitted for approval.
-// withOngoing (the Project Coordinator's page): also lists the jobs technicians are still working on,
+// withOngoing (Super Admin: every ticket, Project Coordinator: their own): also lists the jobs technicians are still working on,
 // below the submitted ones, and opens a job in the ticket panel
 export default function ProjectManagement({ reviewOnly = false, withOngoing = false }) {
   const [projects, setProjects] = useState([]);
@@ -249,7 +249,7 @@ export default function ProjectManagement({ reviewOnly = false, withOngoing = fa
 
   const renderActions = (project) => (
     <div className="project-actions d-inline-flex flex-wrap justify-content-end align-items-center gap-1.5">
-      {/* The coordinator approves or sends back on the Review page, not here */}
+      {/* With withOngoing, jobs are approved or sent back on the Review page, not here */}
       {!withOngoing && inReview(project) && (
         <>
           <button
@@ -273,7 +273,7 @@ export default function ProjectManagement({ reviewOnly = false, withOngoing = fa
         </>
       )}
       <Link
-        // The coordinator reviews a submitted job on its own page, with the live device data
+        // A submitted job is reviewed on its own page, with the live device data
         to={withOngoing && inReview(project) ? `/tickets-review/${project.id}` : `/projects/${project.id}`}
         className="btn btn-sm btn-outline-primary fw-semibold rounded-pill px-2 py-1 d-inline-flex align-items-center justify-content-center text-nowrap shadow-sm"
         style={{ width: '110px' }}
