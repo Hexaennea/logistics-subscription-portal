@@ -249,7 +249,8 @@ export default function ProjectManagement({ reviewOnly = false, withOngoing = fa
 
   const renderActions = (project) => (
     <div className="project-actions d-inline-flex flex-wrap justify-content-end align-items-center gap-1.5">
-      {project.status === 'Waiting Approval' && (
+      {/* The coordinator approves or sends back on the Review page, not here */}
+      {!withOngoing && inReview(project) && (
         <>
           <button
             onClick={() => openConfirm('Approved', project)}
