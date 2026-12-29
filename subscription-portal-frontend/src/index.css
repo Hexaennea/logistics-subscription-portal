@@ -1571,3 +1571,6 @@ input, textarea { caret-color: var(--primary); }
   .notification-dropdown { animation: none; }
   .notification-item:hover { transform: none; }
 }
+
+/* Edge adds its own eye to password boxes: hidden where our show/hide button follows the box */
+input:has(~ button)::-ms-reveal { display: none; }

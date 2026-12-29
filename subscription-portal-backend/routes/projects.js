@@ -7,7 +7,6 @@ const { bucket } = require('../services/gcs');
 const { getDeviceFlowSteps, saveFlowStepProgress } = require('../services/deviceFlows');
 const jobChecklist = require('../services/jobChecklist');
 const liveGps = require('../services/liveGps');
-const gpsSimulator = require('../services/gpsSimulator');
 const { withMobileNumbers } = require('../services/staffPhone');
 const { customersToSetUp, remindToCreateLogin } = require('../services/appLogins');
 const multer = require('multer');
@@ -1429,9 +1428,9 @@ async function readLiveData(job) {
 
 // Where the technician's phone is, as sent with the location step
 const phoneLocation = (value) => {
-    const [latitude, longitude, accuracy] = ['latitude', 'longitude', 'accuracy'].map(key => (typeof value?.[key] === 'number' ? value[key] : NaN));
+    const [latitude, longitude] = ['latitude', 'longitude'].map(key => (typeof value?.[key] === 'number' ? value[key] : NaN));
     if (!(Math.abs(latitude) <= 90) || !(Math.abs(longitude) <= 180)) return null;
-    return { latitude, longitude, accuracy: accuracy > 0 ? accuracy : 0 };
+    return { latitude, longitude };
 };
 
 router.post('/:id/steps/:stepKey/complete', verifyToken, requirePermission('projects.technician'), checklistRoute('Failed to save the step', async (conn, req) => {
@@ -1443,9 +1442,9 @@ router.post('/:id/steps/:stepKey/complete', verifyToken, requirePermission('proj
     }
     const step = await jobChecklist.completeStep(conn, id, {
         stepKey, deviceId: text(req.body.device_id, 36), notes: text(req.body.notes, 1000),
-        identifier: text(req.body.device_identifier, 100), live, phone: live?.simulator?.phone || phoneLocation(req.body.phone)
+        identifier: text(req.body.device_identifier, 100), live, phone: phoneLocation(req.body.phone)
     }, req.user);
-    await addHistory(conn, id, 'Step Completed', req.user.id, [step.title, step.device_name].filter(Boolean).join(': ') + (live?.simulator ? ' (simulated data)' : ''));
+    await addHistory(conn, id, 'Step Completed', req.user.id, [step.title, step.device_name].filter(Boolean).join(': '));
     return { message: `${step.title} saved` };
 }));
 
@@ -1531,20 +1530,6 @@ router.get('/:id/live', verifyToken, jobAccess(), async (req, res) => {
         if (err.isUserError) return res.status(err.status).json({ message: err.message });
         console.error('Fetch live data error:', err);
         res.status(500).json({ message: 'Failed to load the device data' });
-    }
-});
-
-// Testing only: changes what the simulated device of the technician's job reports (GPS_SIMULATOR=on)
-router.put('/:id/simulator', verifyToken, async (req, res) => {
-    if (!gpsSimulator.isOn()) return res.status(404).json({ message: 'The simulator is off' });
-    try {
-        const job = await findJob(pool, req.params.id);
-        if (!job || !isAssignedTo(req.user, job)) return res.status(403).json({ message: 'This job is not assigned to you' });
-        if (!gpsSimulator.change(job.id, req.body?.key, req.body?.value)) return res.status(400).json({ message: 'Unknown simulator setting' });
-        res.json({ message: 'Simulator updated' });
-    } catch (err) {
-        console.error('Simulator error:', err);
-        res.status(500).json({ message: 'Failed to change the simulator' });
     }
 });
 

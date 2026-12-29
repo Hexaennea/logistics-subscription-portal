@@ -58,8 +58,6 @@ export async function saveStep(jobId, step, { file, remarks, calibration }) {
 
 // ---------- Step-by-step checklist (job.step_checklist) ----------
 
-// Testing only: what the simulated device reports (the server's GPS_SIMULATOR setting)
-export const setSimulator = (id, key, value) => axios.put(`${API_URL}/projects/${id}/simulator`, { key, value }, config());
 export const getLiveData = async (id) => (await axios.get(`${API_URL}/projects/${id}/live`, config())).data.live;
 export const getDeviceOptions = async (id, deviceId) => (await axios.get(`${API_URL}/projects/${id}/device-options`, config({ params: { device_id: deviceId } }))).data;
 export const completeChecklistStep = (id, step, values) =>

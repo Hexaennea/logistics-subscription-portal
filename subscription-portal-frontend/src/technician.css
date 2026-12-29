@@ -103,7 +103,6 @@
 .tech-footer .btn { flex: 1; font-size: 0.95rem; } .tech-footer .btn.main { flex: 2; }
 .tech-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin: 0; font-size: 0.875rem; }
 .tech-facts .full { grid-column: 1 / -1; } .tech-facts dt { font-weight: 400; color: var(--text-tertiary); } .tech-facts dd { margin: 0; overflow-wrap: anywhere; }
-.tech-simulator { border: 1px dashed var(--primary); } .tech-simulator h3 { display: flex; align-items: center; gap: 0.4rem; } .tech-simulator p { margin-bottom: 0.5rem; } .tech-simulator-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.35rem 0; font-size: 0.875rem; } .tech-simulator-row .btn { min-width: 76px; }
 .tech-note { margin-bottom: 0.75rem; padding: 0.9rem 1rem; border: 1px solid rgba(234, 88, 12, 0.25); border-radius: 12px; background: rgba(234, 88, 12, 0.06); font-size: 0.85rem; }
 .tech-note p { margin: 0.25rem 0 0; } .tech-note.danger { border-color: rgba(220, 38, 38, 0.3); background: rgba(220, 38, 38, 0.06); } .tech-note.danger strong { color: var(--danger); }
 .tech-note.success { border-color: rgba(5, 150, 105, 0.3); background: rgba(5, 150, 105, 0.08); } .tech-note.success strong { color: #059669; }

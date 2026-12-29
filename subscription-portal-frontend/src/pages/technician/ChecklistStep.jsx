@@ -5,17 +5,11 @@ import usePhoneLocation, { distanceMetres } from '../../hooks/usePhoneLocation';
 import StepPhotos from '../../components/StepPhoto';
 import '../../tickets.css';
 import PhotoChecklist from './PhotoChecklist';
-import SimulatorCard from './SimulatorCard';
 import { completeChecklistStep, errorMessage, formatDate, getDeviceOptions, RELAY_SKIPPED } from './jobHelpers';
 
-const NEAR_METRES = 300; // how close the device must be to the phone (or the phone's accuracy, if worse)
+const NEAR_METRES = 300; // how close the device must be to the phone; the server checks the same (services/liveGps.js)
 const NEEDED_IGNITION = { POWER_CHECK_ONE: true, POWER_CHECK_TWO: false };
 const LIVE_STEPS = ['CONNECTIVITY', 'POWER_CHECK_ONE', 'POWER_CHECK_TWO', 'LOCATION'];
-
-// The simulator's switches that matter to each step (testing only)
-const SIMULATED = {
-  CONNECTIVITY: ['active', 'power', 'signal', 'fuel'], POWER_CHECK_ONE: ['ignition'], POWER_CHECK_TWO: ['ignition'], LOCATION: ['near'], RELAY: ['relay']
-};
 
 const VEHICLES = [
   ['Truck', Truck], ['Trailer', Caravan], ['Tipper', Shovel], ['Tanker', Droplet],
@@ -41,8 +35,9 @@ function liveChecks(key, live, phone) {
   if (key === 'LOCATION') {
     const metres = distanceTo(live, phone);
     return [
+      { label: "Your phone's location is on", passed: phone.status === 'found' },
       { label: 'Device has a GPS fix', passed: Boolean(live && live.latitude !== null) },
-      { label: `Device is within ${NEAR_METRES} m of you`, passed: metres !== null && metres <= Math.max(NEAR_METRES, phone.accuracy || 0) }
+      { label: `Device is within ${NEAR_METRES} m of you`, passed: metres !== null && metres <= NEAR_METRES }
     ];
   }
   const needed = NEEDED_IGNITION[key];
@@ -100,7 +95,6 @@ function LiveCard({ job, data, needed }) {
             {reading('Ignition', live.ignition === null ? 'Unknown' : live.ignition ? 'On' : 'Off', !checksIgnition ? '' : live.ignition === needed ? 'good' : 'bad')}
             {reading('Power', live.external_power ? 'True' : 'False', live.external_power ? 'good' : checksIgnition ? '' : 'bad')}
             {reading('Vehicle status', capitalize(live.vehicle_status) || '—')}
-            {live.simulator?.switches.some(s => s.key === 'fuel') && reading('Fuel sensor', live.fuel_sensor)}
             {reading('Vehicle speed', live.speed === null ? '—' : `${live.speed} km/h`)}
             {reading('Location', live.place || '—', '', true)}
           </dl>
@@ -129,19 +123,6 @@ function LocationCards({ data, phone }) {
   return (
     <>
       <section className="tech-card tech-card-body tech-place">
-        <MapPin size={20} />
-        <div>
-          <span className="tech-caps">Device location</span>
-          <LiveState data={data} empty="No GPS data for this vehicle yet.">
-            {live && (live.latitude === null
-              ? <p className="text-muted small mb-0">No GPS fix yet. Make sure the device has a clear view of the sky, then wait a minute.</p>
-              : <><strong className="d-block">{live.place || 'Location found'}</strong><small className="text-muted d-block">{live.latitude.toFixed(5)}, {live.longitude.toFixed(5)}</small></>)}
-            {live && <small className="text-muted d-block">Last updated {agoText(live.age)}</small>}
-          </LiveState>
-        </div>
-        <button type="button" className="tech-icon-btn ms-auto" onClick={data.reload} disabled={data.fetching} aria-label="Reload device location"><RefreshCw size={17} className={data.fetching ? 'tech-spin' : ''} /></button>
-      </section>
-      <section className="tech-card tech-card-body tech-place">
         <Smartphone size={20} />
         <div>
           <span className="tech-caps">Your phone</span>
@@ -153,6 +134,19 @@ function LocationCards({ data, phone }) {
               </>
             ) : <><p className="small mb-2">{PHONE_PROBLEMS[phone.status]}</p><button type="button" className="btn btn-outline-secondary btn-sm" onClick={phone.retry}><LocateFixed size={14} /> Try again</button></>}
         </div>
+      </section>
+      <section className="tech-card tech-card-body tech-place">
+        <MapPin size={20} />
+        <div>
+          <span className="tech-caps">Device location</span>
+          <LiveState data={data} empty="No GPS data for this vehicle yet.">
+            {live && (live.latitude === null
+              ? <p className="text-muted small mb-0">No GPS fix yet. Make sure the device has a clear view of the sky, then wait a minute.</p>
+              : <><strong className="d-block">{live.place || 'Location found'}</strong><small className="text-muted d-block">{live.latitude.toFixed(5)}, {live.longitude.toFixed(5)}</small></>)}
+            {live && <small className="text-muted d-block">Last updated {agoText(live.age)}</small>}
+          </LiveState>
+        </div>
+        <button type="button" className="tech-icon-btn ms-auto" onClick={data.reload} disabled={data.fetching} aria-label="Reload device location"><RefreshCw size={17} className={data.fetching ? 'tech-spin' : ''} /></button>
       </section>
     </>
   );
@@ -218,7 +212,6 @@ export default function ChecklistStep(props) {
     );
   }
   if (step.data.key === 'LOCATION') return <LocationStep {...props} />;
-  if (step.data.key === 'RELAY' && step.data.relay_expected) return <RelayStep {...props} />;
   if (LIVE_STEPS.includes(step.data.key)) return <LiveStep key={job.id} {...props} />;
   return <StepForm {...props} />;
 }
@@ -226,20 +219,12 @@ export default function ChecklistStep(props) {
 function LiveStep(props) {
   const data = useLiveData(props.job.id);
   const { key } = props.step.data;
-  return <StepForm {...props} checks={liveChecks(key, data.live)} live={<><SimulatorCard jobId={props.job.id} data={data} only={SIMULATED[key]} /><LiveCard job={props.job} data={data} needed={NEEDED_IGNITION[key]} /></>} waiting={Boolean(data.live)} reloadLive={data.reload} />;
+  return <StepForm {...props} checks={liveChecks(key, data.live)} live={<LiveCard job={props.job} data={data} needed={NEEDED_IGNITION[key]} />} waiting={Boolean(data.live)} reloadLive={data.reload} />;
 }
 function LocationStep(props) {
   const data = useLiveData(props.job.id);
-  const ownPhone = usePhoneLocation();
-  const simulated = data.live?.simulator?.phone;
-  const phone = simulated ? { ...ownPhone, ...simulated, status: 'found' } : ownPhone;
-  return <StepForm {...props} checks={liveChecks('LOCATION', data.live, phone)} live={<><SimulatorCard jobId={props.job.id} data={data} only={SIMULATED.LOCATION} /><LocationCards data={data} phone={phone} /></>} waiting={Boolean(data.live)} reloadLive={data.reload} phone={phone} />;
-}
-
-// The relay is checked by hand; with the simulator there is a relay to cut and restore
-function RelayStep(props) {
-  const data = useLiveData(props.job.id);
-  return <StepForm {...props} live={<SimulatorCard jobId={props.job.id} data={data} only={SIMULATED.RELAY} />} />;
+  const phone = usePhoneLocation();
+  return <StepForm {...props} checks={liveChecks('LOCATION', data.live, phone)} live={<LocationCards data={data} phone={phone} />} waiting={Boolean(data.live)} reloadLive={data.reload} phone={phone} />;
 }
 
 function StepForm({ job, step, number, total, notice, reload, onBack, onNext, checks = [], live, waiting, reloadLive, phone }) {
@@ -262,7 +247,7 @@ function StepForm({ job, step, number, total, notice, reload, onBack, onNext, ch
     setBusy(true);
     setError('');
     try {
-      await completeChecklistStep(job.id, step.data, phone ? { ...values, phone: { latitude: phone.latitude, longitude: phone.longitude, accuracy: phone.accuracy } } : values);
+      await completeChecklistStep(job.id, step.data, phone ? { ...values, phone: { latitude: phone.latitude, longitude: phone.longitude } } : values);
       await reload();
       onNext();
     } catch (err) {
