@@ -984,7 +984,7 @@ router.put('/:id/status', verifyToken, async (req, res) => {
         if (status === 'Accepted') await notifyUsers(conn, await reviewerIds(conn, job.current_coordinator_id), 'Job Accepted', `${req.user.name} accepted the job ${name}.`);
         if (status === 'Waiting Approval') await notifyUsers(conn, await reviewerIds(conn, job.current_coordinator_id), 'Job Submitted for Review', `${req.user.name} submitted the job ${name}.`);
         if (status === 'Approved') await notifyUsers(conn, [job.technician_id], 'Job Approved', `Your job ${name} was approved.`);
-        if (status === 'Approved') await remindToCreateLogin(conn, job.current_coordinator_id, id);
+        if (status === 'Approved') await remindToCreateLogin(conn, id);
         if (status === 'Changes Requested') await notifyUsers(conn, [job.technician_id], 'Job Sent Back', `Your job ${name} was sent back: ${reason}`);
         if (status === 'Cancelled') await notifyUsers(conn, [job.technician_id], 'Job Cancelled', `The job ${name} was cancelled: ${reason}`);
 

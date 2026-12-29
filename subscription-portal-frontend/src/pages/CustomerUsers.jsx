@@ -17,6 +17,7 @@ import Select from '../components/AppSelect';
 import { useAuth } from '../App';
 import ReusableTable from '../components/ReusableTable';
 import { API_URL } from '../config';
+import { getPageTitle } from '../navigation';
 import { showAlert } from '../utils/alerts';
 import { isLoginEmailTaken } from '../utils/validation';
 import { createPortal } from 'react-dom';
@@ -495,7 +496,7 @@ export default function CustomerUsers() {
     <div className="py-2">
       <div className="d-flex justify-content-between align-items-center mb-4">
         <div>
-          <h2 className="fw-extrabold" style={{ letterSpacing: '-0.8px' }}>Subscriptions</h2>
+          <h2 className="fw-extrabold" style={{ letterSpacing: '-0.8px' }}>{getPageTitle('/customer-users', user?.role)}</h2>
           <p className="text-muted" style={{ fontSize: '0.9rem' }}>Manage users for each customer, subject to subscription plan quotas.</p>
         </div>
         {checkPermission('customers.edit') && (

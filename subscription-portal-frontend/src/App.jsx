@@ -61,6 +61,8 @@ const ScrollToTop = () => {
 const INVOICE_BLOCKED_ROLES = ['Project Coordinator'];
 // Coordinators raise their jobs from Tickets, so they have no Device Assignments page
 const DEVICE_LIST_BLOCKED_ROLES = ['Project Coordinator'];
+// Subscriptions and Device App Logins are the Super Admin's work, not the coordinator's
+const APP_USERS_BLOCKED_ROLES = ['Project Coordinator'];
 
 const ProtectedRoute = ({ children, permission, roles, blockedRoles }) => {
   const { user, permissions, loading } = useAuth();
@@ -185,7 +187,7 @@ function AppContent() {
       } />
 
       <Route path="/customer-users" element={
-        <ProtectedRoute permission="customers.view">
+        <ProtectedRoute permission="customers.view" blockedRoles={APP_USERS_BLOCKED_ROLES}>
           <CustomerUsers />
         </ProtectedRoute>
       } />
@@ -203,7 +205,7 @@ function AppContent() {
       } />
 
       <Route path="/device-app-users" element={
-        <ProtectedRoute permission="devices.view">
+        <ProtectedRoute permission="devices.view" blockedRoles={APP_USERS_BLOCKED_ROLES}>
           <DeviceAppLogins />
         </ProtectedRoute>
       } />

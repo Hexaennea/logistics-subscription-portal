@@ -25,7 +25,7 @@ router.get('/', verifyToken, async (req, res) => {
     }
 });
 
-// Customers whose installation is finished but who have no app login yet (an admin: only their own)
+// Customers whose installation is finished but who have no app login yet (Super Admin only)
 router.get('/needed', verifyToken, async (req, res) => {
     try {
         res.json(await customersToSetUp(db, req.user));

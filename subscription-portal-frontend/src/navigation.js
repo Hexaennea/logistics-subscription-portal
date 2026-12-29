@@ -21,10 +21,10 @@ export const navigation = [
     title: 'Sales',
     items: [
       { path: '/customers', label: 'Customers', icon: Users, permission: 'customers.view' },
-      { path: '/customer-users', label: 'Subscriptions', icon: Contact, permission: 'customers.view' },
+      { path: '/customer-users', label: 'Subscriptions', roleLabels: { 'Super Admin': 'Subscriptions ERP' }, icon: Contact, permission: 'customers.view', hideForRoles: ['Project Coordinator'] },
       { path: '/plans', label: 'Subscription Plans', icon: Package, permission: 'plans.view' },
       { path: '/purchases', label: 'Purchases & Renewals', icon: CreditCard, permission: 'purchases.view' },
-      { path: '/device-app-users', label: 'Device App Logins', icon: Smartphone, permission: 'devices.view', badge: 'app_logins' },
+      { path: '/device-app-users', label: 'Device App Logins', icon: Smartphone, permission: 'devices.view', badge: 'app_logins', hideForRoles: ['Project Coordinator'] },
     ],
   },
   {

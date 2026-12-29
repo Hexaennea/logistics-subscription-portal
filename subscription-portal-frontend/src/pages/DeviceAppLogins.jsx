@@ -109,10 +109,10 @@ const ActionMenu = ({ row, handleToggleStatus, handleDelete, openEditModal, chec
 export default function DeviceAppLogins() {
   const { checkPermission, user } = useAuth();
   const isCoordinator = user?.role === 'Project Coordinator';
-  const seesNeeded = isCoordinator || user?.role === 'Super Admin';
+  const seesNeeded = user?.role === 'Super Admin';
   const [users, setUsers] = useState([]);
   const [allCustomers, setCustomers] = useState([]);
-  const [needed, setNeeded] = useState([]); // installation finished, no app login yet (Super Admin and admins)
+  const [needed, setNeeded] = useState([]); // installation finished, no app login yet (Super Admin)
   // The customer list is limited to 100, so the customers above are added when missing
   const customers = [...allCustomers, ...needed.filter(n => !allCustomers.some(c => c.id === n.customer_id))
     .map(n => ({ id: n.customer_id, Name: n.customer_name, email_address: n.email_address }))];
