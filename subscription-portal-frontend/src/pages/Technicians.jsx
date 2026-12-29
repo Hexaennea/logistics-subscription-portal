@@ -5,7 +5,9 @@ import { HardHat, Search, UserPlus } from 'lucide-react';
 import { API_URL } from '../config';
 import { useAuth } from '../App';
 import SkeletonLoader from '../components/SkeletonLoader';
+import AddTechnicianModal from '../components/AddTechnicianModal';
 import Availability from '../components/Availability';
+import { showToast } from '../utils/alerts';
 import { isOnline } from '../utils/technicians';
 
 const COUNTS = [
@@ -30,6 +32,8 @@ export default function Technicians() {
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('name');
   const [availability, setAvailability] = useState('all'); // all, online, offline
+
+  const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -67,8 +71,10 @@ export default function Technicians() {
           <h2 className="fw-extrabold text-primary mb-1 d-flex align-items-center gap-2"><HardHat size={28} /> Technicians</h2>
           <p className="text-muted mb-0">{user?.role === 'Project Coordinator' ? 'Work each technician has on your tickets' : 'Workload of each technician'}</p>
         </div>
-        {checkPermission('users.invite') && (
+        {checkPermission('users.invite') ? (
           <Link to="/users" className="btn btn-primary d-flex align-items-center gap-2"><UserPlus size={16} /> Add technician</Link>
+        ) : checkPermission('users.invite_technician') && ( // the coordinator: technicians only, added here
+          <button type="button" className="btn btn-primary d-flex align-items-center gap-2" onClick={() => setAdding(true)}><UserPlus size={16} /> Add technician</button>
         )}
       </div>
 
@@ -118,6 +124,14 @@ export default function Technicians() {
           </div>
         )}
       </div>
+
+      {adding && (
+        <AddTechnicianModal
+          technicians={technicians}
+          onClose={() => setAdding(false)}
+          onAdded={(name) => { setAdding(false); showToast('Technician added', `${name} can sign in now`, 'success'); load(); }}
+        />
+      )}
     </div>
   );
 }

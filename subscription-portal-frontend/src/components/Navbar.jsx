@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
   Sun,
@@ -39,12 +39,20 @@ function formatNotificationTime(value) {
   return `${date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}, ${time}`;
 }
 
+// The page a notification opens, if any. An assignment saved without a link names its invoice.
+function notificationLink(n) {
+  if (n.link?.startsWith('/')) return n.link;
+  const invoice = ['New Ticket', 'New Project Assignment'].includes(n.title) && n.message.match(/invoice (\S+) for /i);
+  return invoice ? `/projects?invoice=${encodeURIComponent(invoice[1])}` : null;
+}
+
 // compact: the technicians' dark bar with the logo, notifications and "Call us"; the theme,
 // profile and sign out are on their Settings tab
 export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, compact = false }) {
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
 
   const [notifications, setNotifications] = useState([]);
   const [showNotificationDrawer, setShowNotificationDrawer] = useState(false);
@@ -126,6 +134,15 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, com
     } catch (err) {
       console.error(err);
     }
+  };
+
+  const openNotification = (n, link) => {
+    setShowNotificationDrawer(false);
+    navigate(link);
+    if (n.is_read) return;
+    axios.put(`${API_URL}/notifications/${n.id}/read`, {}, {
+      headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` }
+    }).then(fetchNotifications).catch(err => console.error(err));
   };
 
   const clearAllNotifications = async () => {
@@ -267,11 +284,14 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, com
                 ) : (
                   notifications.map((n) => {
                     const { Icon, tone } = NOTIFICATION_STYLES[n.type] || DEFAULT_NOTIFICATION_STYLE;
+                    const link = notificationLink(n);
                     return (
                       <div key={n.id} className={`notification-item ${!n.is_read ? 'is-unread' : ''}`}>
                         <span className={`notification-item-icon tone-${tone}`}><Icon size={16} /></span>
                         <div className="notification-item-body">
-                          <div className="notification-item-title">{n.title}</div>
+                          <div className="notification-item-title">{link
+                            ? <button type="button" className="notification-open" onClick={() => openNotification(n, link)}>{n.title}</button>
+                            : n.title}</div>
                           <div className="notification-item-message">{n.message}</div>
                           <div className="notification-item-time">{formatNotificationTime(n.created_at)}</div>
                         </div>

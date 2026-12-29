@@ -32,7 +32,8 @@ export default function Sidebar({ collapsed: collapsedProp, setCollapsed, mobile
     };
     load();
     const timer = setInterval(load, COUNTS_REFRESH_MS);
-    return () => clearInterval(timer);
+    window.addEventListener('tickets-changed', load); // sent by the Tickets page
+    return () => { clearInterval(timer); window.removeEventListener('tickets-changed', load); };
   }, [pathname, canSeeTickets]);
 
   const isVisible = (item) => {

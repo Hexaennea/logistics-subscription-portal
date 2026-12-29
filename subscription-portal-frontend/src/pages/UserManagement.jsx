@@ -18,6 +18,7 @@ import { API_URL } from '../config';
 import { createPortal } from 'react-dom';
 import { showAlert } from '../utils/alerts';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
+import { validateEmail, validateName, validatePassword } from '../utils/staff';
 
 export default function UserManagement() {
   const { checkPermission, user: loggedUser } = useAuth();
@@ -160,40 +161,10 @@ export default function UserManagement() {
     }
   };
 
-  const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const INVITABLE_ROLES = ['Sales Admin', 'Sales Executive', 'Support Team', 'Technician', 'Project Coordinator', 'Developer', 'Read Only Viewer'];
 
-  const validateName = (rawName) => {
-    const name = (rawName || '').trim();
-    if (!name) return 'Full name is required.';
-    if (name.length < 2 || name.length > 100) return 'Full name must be between 2 and 100 characters.';
-    if (!/^[A-Za-z][A-Za-z .'-]*$/.test(name)) return 'Full name can contain only letters, spaces, dot, apostrophe and hyphen.';
-    return null;
-  };
-
-  // excludeId: skip this user when checking duplicates (used by the edit form)
-  const validateEmail = (rawEmail, excludeId = null) => {
-    const email = (rawEmail || '').trim();
-    if (!email) return 'Email address is required.';
-    if (email.length > 150) return 'Email address must not exceed 150 characters.';
-    if (!EMAIL_REGEX.test(email)) return 'Enter a valid email address.';
-    if (users.some(u => u.id !== excludeId && (u.email || '').toLowerCase() === email.toLowerCase())) {
-      return 'A portal user with this email already exists.';
-    }
-    return null;
-  };
-
-  const validatePassword = (password) => {
-    if (!password) return 'Password is required.';
-    if (/\s/.test(password)) return 'Password must not contain spaces.';
-    if (password.length < 8) return 'Password must be at least 8 characters.';
-    if (password.length > 64) return 'Password must not exceed 64 characters.';
-    if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) return 'Password must contain at least one letter and one number.';
-    return null;
-  };
-
   const validateInviteForm = () => {
-    return validateEmail(inviteEmail)
+    return validateEmail(inviteEmail, users)
       || validateName(inviteName)
       || (technicianOnly && inviteRole !== 'Technician' ? 'You can only invite users with the Technician role.' : null)
       || (!INVITABLE_ROLES.includes(inviteRole) ? 'Please select a valid portal role.' : null)
@@ -331,7 +302,7 @@ export default function UserManagement() {
     e.preventDefault();
     setFormError(null);
 
-    const validationError = validateEmail(editEmail, editUserId) || validateName(editName);
+    const validationError = validateEmail(editEmail, users.filter(u => u.id !== editUserId)) || validateName(editName);
     if (validationError) {
       setFormError(validationError);
       return;

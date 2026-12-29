@@ -15,7 +15,7 @@ import { Save, X, Calculator, Plus, AlertTriangle } from 'lucide-react';
 import SkeletonLoader from '../components/SkeletonLoader';
 
 // slotName: the quota item this card is for (e.g. "FMB920(Teltonika)", "Fuel Sensor"); '' = any item
-// kind: 'device' (picked from stock) or 'sim' (SIM card; saved on the GPS tracker of this truck)
+// kind: 'device' (picked from stock) or 'sim' (SIM card; saved on one of the devices, see simHosts)
 const emptyDevice = (slotName = '', kind = 'device') => ({
   id: `${Date.now()}-${Math.random()}`,
   slot_name: slotName,
@@ -426,11 +426,20 @@ export default function DeviceForm({ invoice, onAssigned, guardRef }) {
   );
 
   // Ticket panel: a SIM for an invoice without a SIM line, either the customer's own or one from our
-  // stock. Switched on under Registration Details and saved on the GPS tracker, like a SIM of the invoice.
+  // stock. Switched on under Registration Details and saved on the device that uses it, like a SIM of the invoice.
   const ownSimIndex = devices.findIndex(d => d.own_sim);
   const ownSim = devices[ownSimIndex];
-  const canAddOwnSim = embedded && !devices.some(d => d.kind === 'sim' && !d.own_sim)
-    && devices.some(d => (d.device_type || (deviceTypeMap[d.slot_name] || '').toLowerCase()) === 'tracker');
+  const invoiceHasSim = devices.some(d => d.kind === 'sim' && !d.own_sim);
+  // The devices that can hold a SIM: the GPS trackers; without one the fuel sensors (GPS + fuel devices
+  // are saved as sensors), then the cameras, then any device
+  const simHosts = () => {
+    const cards = devices.filter(d => d.kind !== 'sim');
+    const ofType = ['tracker', 'sensor', 'camera']
+      .map(type => cards.filter(d => (d.device_type || (deviceTypeMap[d.slot_name] || '').toLowerCase()) === type))
+      .find(list => list.length > 0);
+    return ofType || cards;
+  };
+  const simHostName = simHosts().length === 1 ? deviceTitle(simHosts()[0], 0) : 'device';
   const toggleOwnSim = (on) => {
     setError('');
     setDevices(prev => (on
@@ -509,14 +518,14 @@ export default function DeviceForm({ invoice, onAssigned, guardRef }) {
       setSaving(false);
       return;
     }
-    // SIM cards are saved on the GPS tracker(s) of this truck, one SIM per tracker
+    // SIM cards are saved on the devices that can hold one, one SIM each
     const simCards = devices.filter(d => d.kind === 'sim');
     const deviceCards = devices.filter(d => d.kind !== 'sim');
-    const trackerCards = deviceCards.filter(d => d.device_type === 'tracker');
-    if (simCards.length > trackerCards.length) {
-      setError(trackerCards.length === 0
-        ? 'A SIM needs a GPS tracker. Select the GPS tracker for this truck.'
-        : 'Each GPS tracker takes one SIM. This truck has more SIMs than GPS trackers.');
+    const hostCards = simHosts();
+    if (simCards.length > hostCards.length) {
+      setError(hostCards.length === 0
+        ? 'A SIM needs a device. This invoice has no device left to register.'
+        : 'Each device takes one SIM. This truck has more SIMs than devices that use one.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       setSaving(false);
       return;
@@ -580,7 +589,7 @@ export default function DeviceForm({ invoice, onAssigned, guardRef }) {
       // Every device goes on the one truck (existing id, or a new truck number + key)
       const newTruck = isNewTruckId(formData.truck_id) ? trucks.find(t => t.id === formData.truck_id) : null;
       const formattedDevices = deviceCards.map((dev) => {
-        const sim = dev.device_type === 'tracker' ? simCards[trackerCards.indexOf(dev)] : null;
+        const sim = simCards[hostCards.indexOf(dev)] || null;
         const payload = {
           ...dev,
           has_sim: !!sim,
@@ -763,13 +772,15 @@ export default function DeviceForm({ invoice, onAssigned, guardRef }) {
                   <input type="datetime-local" className="form-control form-control-premium" name="purchase_date" value={formData.purchase_date} onChange={handleGlobalChange} required />
                 </div>
               </div>
-              {canAddOwnSim && (
+              {embedded && hasQuota && (
                 <div className="mt-3 p-3 rounded-3 border">
                   <div className="form-check form-switch d-flex align-items-center gap-2 mb-0">
-                    <input id="own-sim" type="checkbox" role="switch" className="form-check-input mt-0" checked={Boolean(ownSim)} onChange={e => toggleOwnSim(e.target.checked)} />
+                    <input id="own-sim" type="checkbox" role="switch" className="form-check-input mt-0" checked={invoiceHasSim || Boolean(ownSim)} disabled={invoiceHasSim} onChange={e => toggleOwnSim(e.target.checked)} />
                     <label htmlFor="own-sim" className="form-check-label fw-semibold">SIM number</label>
                   </div>
-                  <small className="text-muted d-block mt-1">Turn on to add a SIM to the GPS tracker.</small>
+                  <small className="text-muted d-block mt-1">{invoiceHasSim
+                    ? 'This invoice includes a SIM. Fill in its details under Devices to Register.'
+                    : `Turn on to add a SIM to the ${simHostName}.`}</small>
                   {ownSim && (
                     <div className="d-flex flex-wrap gap-4 mt-3" role="radiogroup" aria-label="Whose SIM">
                       {[
@@ -931,7 +942,7 @@ export default function DeviceForm({ invoice, onAssigned, guardRef }) {
                       )}
 
                       {dev.kind === 'sim' && (<>
-                      <small className="text-muted d-block mb-2">This SIM is fitted in the GPS tracker on this truck.</small>
+                      <small className="text-muted d-block mb-2">This SIM is fitted in the {simHostName} on this truck.</small>
                       {dev.has_sim && (
                         <div className="row g-2">
                           <div className="col-md-6">

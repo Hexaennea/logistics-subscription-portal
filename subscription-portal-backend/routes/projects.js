@@ -10,6 +10,8 @@ const liveGps = require('../services/liveGps');
 const gpsSimulator = require('../services/gpsSimulator');
 const multer = require('multer');
 
+const { getPendingAssignments } = require('./invoices');
+
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
 const { Readable } = require('stream');
@@ -204,7 +206,16 @@ router.get('/counts', verifyToken, requirePermission('projects.view'), async (re
               AND (pi.status IS NULL OR pi.status NOT IN ('declined', 'rejected', 'cancelled'))
               ${ownOnly ? `AND ${CURRENT_COORDINATOR_SQL} = ?` : ''}
         `, ownOnly ? [req.user.id] : []);
-        res.json({ in_review: Number(row.in_review) || 0, needs_technician: Number(row.needs_technician) || 0 });
+        let needsTechnician = Number(row.needs_technician) || 0;
+        // The coordinator's Tickets page also lists confirmed invoices that have no ticket yet
+        if (ownOnly) {
+            for (const inv of await getPendingAssignments(req.user)) {
+                if (Number(inv.order_confirmation) !== 1) continue;
+                if (Number(inv.total_devices) > Number(inv.assigned_devices)) needsTechnician++;
+                if (inv.service_items && (inv.coordinator_status || 'pending') === 'pending') needsTechnician++;
+            }
+        }
+        res.json({ in_review: Number(row.in_review) || 0, needs_technician: needsTechnician });
     } catch (err) {
         console.error("Fetch project counts error:", err);
         res.status(500).json({ error: 'Failed to fetch ticket counts' });

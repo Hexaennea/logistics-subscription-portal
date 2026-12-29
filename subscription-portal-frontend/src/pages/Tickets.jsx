@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { ChevronLeft, ChevronRight, MessageCircle, Pencil, Search } from 'lucide-react';
 import { API_URL } from '../config';
@@ -8,6 +8,7 @@ import InvoicePanel from '../components/InvoicePanel';
 import TicketPanel from '../components/TicketPanel';
 import StatusBadge from '../components/TicketStatusBadge';
 import SkeletonLoader from '../components/SkeletonLoader';
+import { showToast } from '../utils/alerts';
 import { STATUSES, TYPES, canChangeTechnician, statusOf, typeOf } from '../utils/tickets';
 import '../tickets.css';
 
@@ -35,7 +36,7 @@ const modelsOf = (names) => {
 
 // A ticket already given to (or rejected by) a technician
 const fromProject = (p) => ({
-  key: `ticket-${p.id}`, to: `/projects/${p.id}`, code: p.assignment_id || '—', type: typeOf(p), status: statusOf(p),
+  key: `ticket-${p.id}`, to: `/projects/${p.id}`, invoiceId: p.portal_invoice_id, code: p.assignment_id || '—', type: typeOf(p), status: statusOf(p),
   vehicle: p.truck_number, models: modelsOf(p.device_names), customer: p.customer_name, address: p.customer_address,
   assignee: p.technician_name, created: p.created_at, due: p.eta, unread: Number(p.unread_count) || 0
 });
@@ -96,15 +97,37 @@ export default function Tickets() {
         axios.get(`${API_URL}/projects`, { headers, params: { include_cancelled: 1 } }),
         axios.get(`${API_URL}/invoices/pending-assignments`, { headers })
       ]);
-      setRows([...(projects.data || []).map(fromProject), ...(invoices.data || []).flatMap(fromInvoice)]);
+      const list = [...(projects.data || []).map(fromProject), ...(invoices.data || []).flatMap(fromInvoice)];
+      setRows(list);
       setError('');
+      return list;
     } catch (err) {
       setError(err.response?.data?.message || err.response?.data?.error || 'Failed to load tickets');
+      return null;
     } finally {
       setLoading(false);
     }
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  // /projects?invoice=… (from a notification) opens that invoice, or its ticket once it has one
+  const [searchParams] = useSearchParams();
+  const wanted = searchParams.get('invoice');
+  useEffect(() => {
+    if (!wanted) return undefined;
+    let active = true;
+    load().then(list => { // read again: the invoice may be newer than the list
+      if (!active || !list) return;
+      const row = list.find(r => r.toRaise && [r.invoice.id, r.code].includes(wanted))
+        || list.find(r => [r.invoiceId, r.code].includes(wanted));
+      navigate(row && !row.toRaise ? row.to : '/projects', { replace: true });
+      if (row?.toRaise) setOpenInvoice(row);
+      if (!row) showToast('Ticket not found', 'This invoice is no longer in your tickets.', 'info');
+    });
+    return () => { active = false; };
+  }, [wanted, load, navigate]);
+
+  const changed = () => { load(); window.dispatchEvent(new Event('tickets-changed')); };
 
   const setFilter = (name) => (e) => {
     setFilters(prev => ({ ...prev, [name]: e.target.value }));
@@ -190,7 +213,7 @@ export default function Tickets() {
           <>
             <div className="tk-scroll">
               <table className="tk-table">
-                <thead><tr><th>ID</th><th>Vehicle</th><th>Device model</th><th>Status</th><th>Customer</th><th>Assignee</th><th>Created</th><th>Due date</th></tr></thead>
+                <thead><tr><th>ID</th><th>Vehicle</th><th>Device model</th><th>Status</th><th>Customer</th><th>Technician</th><th>Created</th><th>Due date</th></tr></thead>
                 <tbody>
                   {shown.map(row => (
                     <tr key={row.key} onClick={() => open(row)} className="clickable">
@@ -214,7 +237,7 @@ export default function Tickets() {
                   <div className="tk-muted text-truncate">{[row.models.join(', '), row.customer].filter(Boolean).join(' · ')}</div>
                   <StatusBadge row={row} />
                   <dl>
-                    <div><dt>Assignee</dt><dd>{assignee(row)}</dd></div>
+                    <div><dt>Technician</dt><dd>{assignee(row)}</dd></div>
                     <div><dt>Created</dt><dd>{formatDate(row.created)}</dd></div>
                     <div><dt>Due</dt><dd>{formatDate(row.due)}</dd></div>
                   </dl>
@@ -237,8 +260,8 @@ export default function Tickets() {
         )}
       </div>
 
-      <TicketPanel ticketId={openTicket} pickTechnician={Boolean(location.state?.pickTechnician)} onClose={() => navigate('/projects')} onChanged={load} />
-      <InvoicePanel row={openInvoice} canAssign={canRaise} onClose={() => setOpenInvoice(null)} onAssigned={() => { setOpenInvoice(null); load(); }} />
+      <TicketPanel ticketId={openTicket} pickTechnician={Boolean(location.state?.pickTechnician)} onClose={() => navigate('/projects')} onChanged={changed} />
+      <InvoicePanel row={openInvoice} canAssign={canRaise} onClose={() => setOpenInvoice(null)} onAssigned={() => { setOpenInvoice(null); changed(); }} />
     </div>
   );
 }

@@ -361,6 +361,20 @@ async function getInvoiceLabel(id) {
     return rows[0] || null;
 }
 
+// Tells a coordinator about an invoice given to them. A click opens it on their Tickets page.
+async function notifyNewTicket(invoiceId, inv, coordinatorId) {
+    const row = {
+        id: uuidv4(), title: 'New Ticket', type: 'assignment', user_id: coordinatorId,
+        message: `Invoice ${inv.invoice_number} for ${inv.client_name} is assigned to you. Open it in Tickets.`
+    };
+    try {
+        await pool.query("INSERT INTO `portal_notifications` SET ?", [{ ...row, link: `/projects?invoice=${invoiceId}` }]);
+    } catch (err) {
+        if (err.code !== 'ER_BAD_FIELD_ERROR') throw err; // a database without the link column yet
+        await pool.query("INSERT INTO `portal_notifications` SET ?", [row]);
+    }
+}
+
 // Saves invoice line items in the shape the invoice form sends them.
 // A kit line has kitKey; its parts have parentKey = that kitKey and are saved with
 // parent_item_id = the kit line's row id.
@@ -1808,19 +1822,7 @@ router.put('/:id/assign-coordinator', verifyToken, blockCoordinator, async (req,
 
         // Fetch invoice details for notification
         const inv = await getInvoiceLabel(id);
-        if (inv) {
-            const { v4: uuidv4 } = require('uuid');
-            await pool.query(
-                "INSERT INTO `portal_notifications` (id, title, message, type, user_id) VALUES (?, ?, ?, ?, ?)",
-                [
-                    uuidv4(),
-                    "New Project Assignment",
-                    `You have been assigned to project/invoice ${inv.invoice_number} for client ${inv.client_name}. Please register devices.`,
-                    "assignment", 
-                    assigned_coordinator_id
-                ]
-            );
-        }
+        if (inv && assigned_coordinator_id) await notifyNewTicket(id, inv, assigned_coordinator_id);
 
         await logActivity(req.user?.id, req.user?.email, 'invoice_coordinator_assigned', { invoiceId: id, assigned_coordinator_id, estimated_completion_date }, req.ip);
         res.json({ message: 'Coordinator assigned successfully' });
@@ -1926,12 +1928,8 @@ router.put('/:id/assign-roles', verifyToken, blockCoordinator, async (req, res) 
                         [uuidv4(), "Project Reassigned", `Invoice ${inv.invoice_number} for client ${inv.client_name} has been assigned to another Project Coordinator.`, "assignment", previousCoordinatorId]
                     );
                 }
-                if (coordinator_id) {
-                    await pool.query(
-                        "INSERT INTO `portal_notifications` (id, title, message, type, user_id) VALUES (?, ?, ?, ?, ?)",
-                        [uuidv4(), "New Project Assignment", `You have been assigned to project/invoice ${inv.invoice_number} for client ${inv.client_name}. Please register devices.`, "assignment", coordinator_id]
-                    );
-                }
+                // Not again when the same coordinator is saved again (e.g. only the date changed)
+                if (coordinatorChanged) await notifyNewTicket(id, inv, coordinator_id);
                 if (developer_id) {
                     await pool.query(
                         "INSERT INTO `portal_notifications` (id, title, message, type, user_id) VALUES (?, ?, ?, ?, ?)",
@@ -1960,8 +1958,8 @@ const PENDING_SIM_LINE = `(
     LOWER(COALESCE(d.name, pii.description)) LIKE '%sim%'
 )`;
 
-router.get('/pending-assignments', verifyToken, async (req, res) => {
-    try {
+// Invoices with devices or service work that has no ticket yet (a coordinator: only their own)
+async function getPendingAssignments(user) {
         let query = `
             SELECT 
                 pi.id, pi.invoice_number, pi.customer_id, ${CUSTOMER_NAME_COLUMNS},
@@ -2004,9 +2002,9 @@ router.get('/pending-assignments', verifyToken, async (req, res) => {
         let params = [];
 
         // If user is a Project Coordinator, only show their assignments
-        if (req.user.role === 'Project Coordinator') {
+        if (user.role === 'Project Coordinator') {
             query += " AND pi.assigned_coordinator_id = ?";
-            params.push(req.user.id);
+            params.push(user.id);
         }
 
         query += " ORDER BY pi.assignment_date DESC, pi.created_at DESC";
@@ -2025,7 +2023,12 @@ router.get('/pending-assignments', verifyToken, async (req, res) => {
             return devicesPending || servicePending;
         });
 
-        res.json(rows);
+        return rows;
+}
+
+router.get('/pending-assignments', verifyToken, async (req, res) => {
+    try {
+        res.json(await getPendingAssignments(req.user));
     } catch (error) {
         console.error('Error fetching pending assignments:', error);
         res.status(500).json({ message: 'Failed to fetch pending assignments' });
@@ -2774,4 +2777,5 @@ router.delete('/:id', verifyToken, blockCoordinator, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.getPendingAssignments = getPendingAssignments; // the Tickets count in the sidebar
 module.exports.regenerateSingleInvoicePDF = regenerateSingleInvoicePDF;
