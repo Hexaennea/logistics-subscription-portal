@@ -36,6 +36,12 @@
 .ir-page .tk-scroll { max-height: calc(100vh - 290px); }
 .ir-totals { display: grid; gap: 4px; max-width: 260px; margin: 1rem 0 0 auto; } .ir-totals div { display: flex; justify-content: space-between; } .ir-totals dt { font-weight: 400; color: var(--text-tertiary); } .ir-totals dd { margin: 0; } .ir-totals .total, .ir-totals .total dt { font-weight: 600; color: var(--text-primary); }
 
+/* Device App Logins: customers whose installation is finished but who have no login */
+.al-needed-head { padding: 12px 16px; border-bottom: 1px solid var(--border-color); }
+.al-needed { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+.al-needed li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; }
+.al-needed li + li { border-top: 1px solid var(--border-color); }
+
 /* Ticket panel */
 .tp-panel.offcanvas { --bs-offcanvas-width: min(576px, 100vw); background: var(--bg-secondary); color: var(--text-primary); font-size: 0.875rem; }
 .tp-head { align-items: flex-start; border-bottom: 1px solid var(--border-color); } .tp-head h2 { margin: 0; font-size: 1rem; font-weight: 600; } .tp-head p { margin: 4px 0 0; color: var(--text-tertiary); }

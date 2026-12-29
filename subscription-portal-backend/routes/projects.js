@@ -9,6 +9,7 @@ const jobChecklist = require('../services/jobChecklist');
 const liveGps = require('../services/liveGps');
 const gpsSimulator = require('../services/gpsSimulator');
 const { withMobileNumbers } = require('../services/staffPhone');
+const { customersToSetUp, remindToCreateLogin } = require('../services/appLogins');
 const multer = require('multer');
 
 const { getPendingAssignments } = require('./invoices');
@@ -226,7 +227,9 @@ router.get('/counts', verifyToken, requirePermission('projects.view'), async (re
                 if (err.code !== 'ER_NO_SUCH_TABLE') throw err; // a database without the table yet
             }
         }
-        res.json({ in_review: Number(row.in_review) || 0, needs_technician: needsTechnician, invoice_requests: invoiceRequests });
+        // Finished installations whose customer still needs a Device app login
+        const appLogins = (await customersToSetUp(pool, req.user)).length;
+        res.json({ in_review: Number(row.in_review) || 0, needs_technician: needsTechnician, invoice_requests: invoiceRequests, app_logins: appLogins });
     } catch (err) {
         console.error("Fetch project counts error:", err);
         res.status(500).json({ error: 'Failed to fetch ticket counts' });
@@ -981,6 +984,7 @@ router.put('/:id/status', verifyToken, async (req, res) => {
         if (status === 'Accepted') await notifyUsers(conn, await reviewerIds(conn, job.current_coordinator_id), 'Job Accepted', `${req.user.name} accepted the job ${name}.`);
         if (status === 'Waiting Approval') await notifyUsers(conn, await reviewerIds(conn, job.current_coordinator_id), 'Job Submitted for Review', `${req.user.name} submitted the job ${name}.`);
         if (status === 'Approved') await notifyUsers(conn, [job.technician_id], 'Job Approved', `Your job ${name} was approved.`);
+        if (status === 'Approved') await remindToCreateLogin(conn, job.current_coordinator_id, id);
         if (status === 'Changes Requested') await notifyUsers(conn, [job.technician_id], 'Job Sent Back', `Your job ${name} was sent back: ${reason}`);
         if (status === 'Cancelled') await notifyUsers(conn, [job.technician_id], 'Job Cancelled', `The job ${name} was cancelled: ${reason}`);
 

@@ -24,7 +24,7 @@ export const navigation = [
       { path: '/customer-users', label: 'Subscriptions', icon: Contact, permission: 'customers.view' },
       { path: '/plans', label: 'Subscription Plans', icon: Package, permission: 'plans.view' },
       { path: '/purchases', label: 'Purchases & Renewals', icon: CreditCard, permission: 'purchases.view' },
-      { path: '/device-app-users', label: 'Device App Logins', icon: Smartphone, permission: 'devices.view' },
+      { path: '/device-app-users', label: 'Device App Logins', icon: Smartphone, permission: 'devices.view', badge: 'app_logins' },
     ],
   },
   {

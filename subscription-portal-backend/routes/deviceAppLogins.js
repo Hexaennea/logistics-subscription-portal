@@ -7,6 +7,7 @@ const { v4: uuidv4 } = require('uuid');
 const redisClient = require('../config/redis');
 const { logActivity, isLoginEmailTaken } = require('../config/helpers');
 const { insertPlanPurchase } = require('./purchases');
+const { customersToSetUp } = require('../services/appLogins');
 
 // Get all device app users
 router.get('/', verifyToken, async (req, res) => {
@@ -21,6 +22,16 @@ router.get('/', verifyToken, async (req, res) => {
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Failed to fetch device app users' });
+    }
+});
+
+// Customers whose installation is finished but who have no app login yet (an admin: only their own)
+router.get('/needed', verifyToken, async (req, res) => {
+    try {
+        res.json(await customersToSetUp(db, req.user));
+    } catch (err) {
+        console.error('Fetch customers without app login error:', err);
+        res.status(500).json({ error: 'Failed to load the customers without an app login' });
     }
 });
 
