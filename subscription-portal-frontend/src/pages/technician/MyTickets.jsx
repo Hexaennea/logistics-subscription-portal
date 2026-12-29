@@ -32,28 +32,34 @@ const badgeLabel = (job) => {
   return model ? `${name} (${model})` : name;
 };
 
-/** My Tickets: new jobs to accept on top, then the technician's other jobs. ?ticket=<id> opens one. */
-export default function MyTickets() {
+/**
+ * My Tickets: new jobs to accept on top, then the technician's other jobs. ?ticket=<id> opens one.
+ * technicianId, onOpenJob: the same list on the Technician Board, with the jobs of that technician. Only
+ * the technician accepts and works on a job, so there a job opens with onOpenJob.
+ */
+export default function MyTickets({ technicianId = null, onOpenJob }) {
+  const board = technicianId !== null;
   const [params, setParams] = useSearchParams();
-  const openId = params.get('ticket');
+  const openId = board ? null : params.get('ticket');
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [chip, setChip] = useState('all');
-  const [showNew, setShowNew] = useState(true);
+  const [showNew, setShowNew] = useState(!board);
   const [acceptingId, setAcceptingId] = useState(null);
 
   const load = useCallback(async () => {
     try {
-      setJobs(await getMyJobs());
+      const all = await getMyJobs();
+      setJobs(technicianId === null ? all : all.filter(j => String(j.technician_id) === String(technicianId)));
       setError('');
     } catch (err) {
-      setError(errorMessage(err, 'Could not load your tickets'));
+      setError(errorMessage(err, 'Could not load the tickets'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [technicianId]);
 
   useEffect(() => {
     load();
@@ -61,7 +67,7 @@ export default function MyTickets() {
     return () => clearInterval(timer);
   }, [load]);
 
-  const openJob = (id) => setParams(id ? { ticket: id } : {}, { replace: true });
+  const openJob = (id) => (board ? onOpenJob(id) : setParams(id ? { ticket: id } : {}, { replace: true }));
 
   const accept = async (job) => {
     setAcceptingId(job.id);
@@ -91,7 +97,7 @@ export default function MyTickets() {
               <span className="tech-round"><BellRing size={20} /></span>
               <span className="flex-grow-1 text-start">
                 <strong id="new-jobs">Available jobs {newJobs.length > 0 && <span className="tech-count">{newJobs.length}</span>}</strong>
-                <small>{newJobs.length ? `${newJobs.length} for you` : 'Nothing waiting right now'}</small>
+                <small>{newJobs.length ? (board ? 'Not accepted yet' : `${newJobs.length} for you`) : 'Nothing waiting right now'}</small>
               </span>
               {newJobs.length > 0 && <ChevronDown size={20} style={{ transform: showNew ? 'rotate(180deg)' : 'none' }} />}
             </button>
@@ -108,18 +114,20 @@ export default function MyTickets() {
                       {job.eta && <small><CalendarDays size={13} /> {formatDate(job.eta)}</small>}
                     </span>
                   </button>
-                  <button type="button" className="btn btn-primary rounded-pill px-3" onClick={() => accept(job)} disabled={acceptingId !== null}>
-                    {acceptingId === job.id ? 'Accepting…' : 'Accept'}
-                  </button>
+                  {board ? <ChevronRight size={16} /> : (
+                    <button type="button" className="btn btn-primary rounded-pill px-3" onClick={() => accept(job)} disabled={acceptingId !== null}>
+                      {acceptingId === job.id ? 'Accepting…' : 'Accept'}
+                    </button>
+                  )}
                 </div>
               );
             })}
           </section>
 
-          <h2 className="tech-heading">My jobs</h2>
+          <h2 className="tech-heading">{board ? 'Jobs' : 'My jobs'}</h2>
           <div className="position-relative mb-3">
             <Search className="tech-search-icon" size={16} />
-            <input className="form-control" style={{ paddingLeft: 38 }} value={search} onChange={e => setSearch(e.target.value)} placeholder="Vehicle, ticket ID or customer" aria-label="Search my tickets" />
+            <input className="form-control" style={{ paddingLeft: 38 }} value={search} onChange={e => setSearch(e.target.value)} placeholder="Vehicle, ticket ID or customer" aria-label="Search tickets" />
           </div>
           <div className="tech-chips" role="group" aria-label="Ticket status">
             {CHIPS.map(c => (

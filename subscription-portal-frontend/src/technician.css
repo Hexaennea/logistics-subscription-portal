@@ -15,6 +15,13 @@
 .tech-tab.active { color: var(--primary); }
 .tech-tab.active .tech-tab-icon { background: var(--primary-light); }
 
+/* The Technician Board: the same column inside the portal page */
+.tech-board { max-width: 448px; margin: 1.25rem auto 2rem; padding: 1.1rem 1rem; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-secondary); color: var(--text-primary); } .tech-board .tech-heading { font-size: 1rem !important; }
+.tech-people { padding: 1.25rem 0 2rem; } .tech-people > .position-relative { max-width: 420px; }
+.tech-people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 0.75rem; } .tech-people-grid .tech-card { display: flex; flex-direction: column; margin: 0; } .tech-people-grid .tech-job-open { margin-top: auto; }
+.tech-person { display: flex; align-items: flex-start; gap: 0.75rem; } .tech-person :is(h2, h3) { margin: 0; font-size: 1rem !important; font-weight: 600; } .tech-person small { color: var(--text-tertiary); } .tech-person .tech-avatar { width: 44px; height: 44px; font-size: 1.1rem; } .tech-person .tech-status { flex-shrink: 0; }
+.tech-stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin: 0.9rem 0 0; } .tech-stages > div { display: flex; flex-direction: column; padding: 0.45rem 0.25rem; border-radius: 8px; background: var(--bg-tertiary); text-align: center; } .tech-stages dd { margin: 0; font-size: 1.05rem; font-weight: 700; } .tech-stages dt { font-size: 0.72rem; font-weight: 400; color: var(--text-tertiary); } .tech-stages .none dd { font-weight: 400; color: var(--text-tertiary); }
+
 /* Cards and lists */
 .tech-card { display: block; width: 100%; margin-bottom: 0.75rem; overflow: hidden; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; box-shadow: var(--card-shadow); color: var(--text-primary); text-decoration: none; }
 .tech-card-body { padding: 1rem; }

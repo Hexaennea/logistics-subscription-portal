@@ -40,7 +40,7 @@ export const navigation = [
       { path: '/projects', label: 'Installation Projects', roleLabels: { 'Project Coordinator': 'Tickets', Technician: 'Tickets' }, icon: ClipboardList, permission: 'projects.view', badge: 'needs_technician' },
       { path: '/tickets-review', label: 'Tickets Review', icon: ClipboardCheck, permission: 'projects.view', badge: 'in_review' },
       { path: '/technician-board', label: 'Technician Board', icon: Wrench, permission: 'projects.technician', hideForRoles: ['Developer'] },
-      { path: '/developer-board', label: 'Developer Board', icon: Code, hideForRoles: ['Support Team', 'Technician', 'Project Coordinator'] },
+      { path: '/developer-board', label: 'Developer Board', icon: Code, hideForRoles: ['Super Admin', 'Support Team', 'Technician', 'Project Coordinator'] },
     ],
   },
   {
