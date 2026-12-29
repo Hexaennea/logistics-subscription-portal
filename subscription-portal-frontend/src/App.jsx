@@ -222,7 +222,7 @@ function AppContent() {
 
       <Route path="/tickets-review" element={
         <ProtectedRoute permission="projects.view">
-          <ProjectManagement key="review" reviewOnly withOngoing={['Super Admin', 'Project Coordinator'].includes(user?.role)} />
+          <ProjectManagement key="review" reviewOnly reviewPage={['Super Admin', 'Project Coordinator'].includes(user?.role)} withOngoing={user?.role === 'Project Coordinator'} />
         </ProtectedRoute>
       } />
 

@@ -42,9 +42,10 @@ const CONFIRM_ACTIONS = {
 const ONGOING_STATUSES = ['Assigned', 'Accepted', 'In Progress', 'Changes Requested'];
 
 // reviewOnly: the Tickets Review page, with only the jobs technicians submitted for approval.
-// withOngoing (Super Admin: every ticket, Project Coordinator: their own): also lists the jobs technicians are still working on,
+// reviewPage (Super Admin, Project Coordinator): a submitted job opens on its Review page, where it is approved or sent back.
+// withOngoing (the Project Coordinator's page): also lists the jobs technicians are still working on,
 // below the submitted ones, and opens a job in the ticket panel
-export default function ProjectManagement({ reviewOnly = false, withOngoing = false }) {
+export default function ProjectManagement({ reviewOnly = false, reviewPage = false, withOngoing = false }) {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -249,8 +250,8 @@ export default function ProjectManagement({ reviewOnly = false, withOngoing = fa
 
   const renderActions = (project) => (
     <div className="project-actions d-inline-flex flex-wrap justify-content-end align-items-center gap-1.5">
-      {/* With withOngoing, jobs are approved or sent back on the Review page, not here */}
-      {!withOngoing && inReview(project) && (
+      {/* With reviewPage, jobs are approved or sent back there, not here */}
+      {!reviewPage && inReview(project) && (
         <>
           <button
             onClick={() => openConfirm('Approved', project)}
@@ -274,12 +275,12 @@ export default function ProjectManagement({ reviewOnly = false, withOngoing = fa
       )}
       <Link
         // A submitted job is reviewed on its own page, with the live device data
-        to={withOngoing && inReview(project) ? `/tickets-review/${project.id}` : `/projects/${project.id}`}
+        to={reviewPage && inReview(project) ? `/tickets-review/${project.id}` : `/projects/${project.id}`}
         className="btn btn-sm btn-outline-primary fw-semibold rounded-pill px-2 py-1 d-inline-flex align-items-center justify-content-center text-nowrap shadow-sm"
         style={{ width: '110px' }}
         onClick={withOngoing && !inReview(project) ? (e) => { e.preventDefault(); setOpenTicket(project.id); } : undefined}
       >
-        {withOngoing && inReview(project) ? 'Review' : 'View Details'}
+        {reviewPage && inReview(project) ? 'Review' : 'View Details'}
       </Link>
     </div>
   );
