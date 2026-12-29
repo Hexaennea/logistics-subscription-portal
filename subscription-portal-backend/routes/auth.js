@@ -9,6 +9,7 @@ const VALID_PORTAL_ROLES = ['Super Admin', 'Sales Admin', 'Sales Executive', 'Su
 // The only role a user with just "users.invite_technician" (e.g. Project Coordinator) may create
 const TECHNICIAN_ROLE = 'Technician';
 const { logActivity } = require('../config/helpers');
+const { withMobileNumbers, readMobileNumber, saveMobileNumber } = require('../services/staffPhone');
 
 const router = express.Router();
 
@@ -147,7 +148,7 @@ router.get('/users', verifyToken, requirePermission(['users.view', 'users.invite
                 "SELECT id, email, name, role, is_active, is_online, created_at FROM `portal_users` WHERE role = ? ORDER BY created_at DESC",
                 [TECHNICIAN_ROLE]
             );
-        res.json(rows);
+        res.json(await withMobileNumbers(rows));
     } catch (err) {
         console.error("Fetch users error:", err.message);
         res.status(500).json({ message: 'Internal server error fetching users' });
@@ -194,6 +195,9 @@ router.post('/users', verifyToken, requirePermission(['users.invite', 'users.inv
             return res.status(400).json({ message: 'User with this email already exists' });
         }
 
+        const mobile = req.body.mobile_number ? await readMobileNumber(req.body.mobile_number) : null;
+        if (mobile?.problem) return res.status(400).json({ message: mobile.problem });
+
         const id = uuidv4();
         const hashedPassword = await bcrypt.hash(password, 10);
 
@@ -202,6 +206,7 @@ router.post('/users', verifyToken, requirePermission(['users.invite', 'users.inv
              VALUES (?, ?, ?, ?, ?, 1)`,
             [id, email, hashedPassword, name, role]
         );
+        if (mobile) await saveMobileNumber(id, mobile.value);
 
         await logActivity(req.user.id, req.user.email, 'user_invite', { invitee: email, role }, req.ip);
 
@@ -246,10 +251,14 @@ router.put('/users/:id', verifyToken, allowTechnicianManager('users.invite'), as
             return res.status(400).json({ message: 'Email is already used by another user' });
         }
 
+        const mobile = req.body.mobile_number !== undefined ? await readMobileNumber(req.body.mobile_number) : null;
+        if (mobile?.problem) return res.status(400).json({ message: mobile.problem });
+
         await pool.query(
             "UPDATE `portal_users` SET name = ?, email = ? WHERE id = ?",
             [name, email, id]
         );
+        if (mobile) await saveMobileNumber(id, mobile.value);
         clearUserCache(id);
 
         await logActivity(req.user.id, req.user.email, 'user_update', { target_id: id, email, name }, req.ip);

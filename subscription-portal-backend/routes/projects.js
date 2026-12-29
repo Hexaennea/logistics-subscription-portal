@@ -8,6 +8,7 @@ const { getDeviceFlowSteps, saveFlowStepProgress } = require('../services/device
 const jobChecklist = require('../services/jobChecklist');
 const liveGps = require('../services/liveGps');
 const gpsSimulator = require('../services/gpsSimulator');
+const { withMobileNumbers } = require('../services/staffPhone');
 const multer = require('multer');
 
 const { getPendingAssignments } = require('./invoices');
@@ -215,10 +216,47 @@ router.get('/counts', verifyToken, requirePermission('projects.view'), async (re
                 if (inv.service_items && (inv.coordinator_status || 'pending') === 'pending') needsTechnician++;
             }
         }
-        res.json({ in_review: Number(row.in_review) || 0, needs_technician: needsTechnician });
+        // Urgent invoices of the admins, waiting for a Super Admin
+        let invoiceRequests = 0;
+        if (req.user.role === 'Super Admin') {
+            try {
+                const [[pending]] = await pool.query("SELECT COUNT(*) AS total FROM invoice_requests WHERE status = 'pending'");
+                invoiceRequests = Number(pending.total);
+            } catch (err) {
+                if (err.code !== 'ER_NO_SUCH_TABLE') throw err; // a database without the table yet
+            }
+        }
+        res.json({ in_review: Number(row.in_review) || 0, needs_technician: needsTechnician, invoice_requests: invoiceRequests });
     } catch (err) {
         console.error("Fetch project counts error:", err);
         res.status(500).json({ error: 'Failed to fetch ticket counts' });
+    }
+});
+
+// ─── TECHNICIAN: WHO TO CALL ─────────────────────────────────────────────────
+// The admins (Project Coordinators) of the technician's open jobs, with their mobile number. Without an
+// open job: the admin of the newest one.
+router.get('/my-admins', verifyToken, requirePermission('projects.technician'), async (req, res) => {
+    try {
+        const [rows] = await pool.query(`
+            SELECT co.id, co.name, p.status, COALESCE(pi.invoice_number, p.assignment_id) as ticket
+            FROM installation_projects p
+            LEFT JOIN portal_invoices pi ON (p.portal_invoice_id = pi.id OR p.assignment_id = pi.invoice_number OR p.assignment_id = pi.id)
+            JOIN portal_users co ON ${CURRENT_COORDINATOR_SQL} = co.id AND co.is_active = 1
+            WHERE p.technician_id = ? AND p.is_archived = 0
+              AND (pi.status IS NULL OR pi.status NOT IN ('declined', 'rejected', 'cancelled'))
+            ORDER BY p.created_at DESC
+        `, [req.user.id]);
+        const open = rows.filter(row => !['Approved', 'Completed', 'Cancelled'].includes(row.status));
+        const admins = new Map();
+        for (const { id, name, ticket } of open.length ? open : rows.slice(0, 1)) {
+            if (!admins.has(id)) admins.set(id, { id, name, tickets: [] });
+            if (ticket && !admins.get(id).tickets.includes(ticket)) admins.get(id).tickets.push(ticket);
+        }
+        res.json(await withMobileNumbers([...admins.values()]));
+    } catch (err) {
+        console.error("Fetch technician admins error:", err);
+        res.status(500).json({ error: 'Failed to fetch the admin numbers' });
     }
 });
 

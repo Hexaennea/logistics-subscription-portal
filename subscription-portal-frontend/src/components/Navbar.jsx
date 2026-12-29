@@ -6,7 +6,6 @@ import {
   Sun,
   Moon,
   Menu,
-  Phone,
   Info,
   X,
   CheckCircle2,
@@ -17,9 +16,9 @@ import {
 import { useAuth, useTheme } from '../App';
 import axios from 'axios';
 import { API_URL } from '../config';
-import { SUPPORT_PHONE } from '../utils/support';
 import { getPageTitle } from '../navigation';
 import OnlineSwitch from './OnlineSwitch';
+import CallAdmin from './CallAdmin';
 
 // Icon and colour tone of a notification, by its type
 const NOTIFICATION_STYLES = {
@@ -318,7 +317,7 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, com
 
         {/* Profile Dropdown */}
         {compact ? (
-          <a className="navbar-call" href={`tel:${SUPPORT_PHONE}`} aria-label="Call us"><Phone size={16} /> <span>Call us</span></a>
+          <CallAdmin />
         ) : (
         <div className="d-flex align-items-center gap-2 border-start ps-2 ps-md-3">
           <div className="position-relative" ref={profileRef}>

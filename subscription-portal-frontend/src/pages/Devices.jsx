@@ -7,48 +7,16 @@ import { useAuth } from '../App';
 import { API_URL } from '../config';
 import Select from '../components/AppSelect';
 import { createPortal } from 'react-dom';
-import { etaError, todayInputMin } from '../utils/validation';
-import { PRODUCT_TYPE_OPTIONS } from '../utils/itemTypes';
 import ServiceAssignModal from '../components/ServiceAssignModal';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import SkeletonLoader from '../components/SkeletonLoader';
 
-// ─── Create Project (Project Coordinator) helpers ───
-const EMPTY_PROJECT_ITEM = { type: 'Device', device_id: null, kit_id: null, kit_parts: null, name: '', hsn_sac: '', quantity: 1, unit: 'Piece', unit_price: '', discount_type: 'percentage', discount_value: '', validity_period: '1 Year' };
-const PRODUCT_UNITS = ['Piece', 'Meter', 'Set', 'Pair', 'Box', 'Pack', 'Kg', 'Litre'];
-const ATTACHMENT_TYPES = ['attachment', 'accessory', 'wire', 'cable', 'battery', 'relay', 'fuse', 'connector', 'mounting_kit', 'antenna'];
-const getProductType = (deviceType) => {
-  const t = (deviceType || '').toLowerCase();
-  if (t.includes('sim')) return 'SIM';
-  return ATTACHMENT_TYPES.includes(t) ? 'Attachment' : 'Device';
-};
-const getProjectLineNet = (item) => {
-  const gross = Number(item.quantity || 0) * Number(item.unit_price || 0);
-  const disc = Number(item.discount_value || 0);
-  return Math.max(0, gross - (item.discount_type === 'amount' ? disc : gross * Math.min(disc, 100) / 100));
-};
-// Create Project product types: the catalog types plus Kit / Package (a kit saves as one line with its items under it)
-const PROJECT_TYPE_OPTIONS = [...PRODUCT_TYPE_OPTIONS, { subType: 'kit', type: 'Kit', label: 'Kit / Package' }];
-const kitPartsLabel = (parts) => (parts || []).map(p => `${p.name}${p.quantity > 1 ? ` x${p.quantity}` : ''}`).join(' + ');
-const formatINR = (value) => `₹${Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
-const selectMenuStyles = { menuPortal: base => ({ ...base, zIndex: 9999 }) };
-
 export default function Devices() {
-  const { checkPermission, user } = useAuth();
+  const { checkPermission } = useAuth();
   const navigate = useNavigate();
-  const isCoordinator = user?.role === 'Project Coordinator';
 
-  const [showProjectModal, setShowProjectModal] = useState(false);
   // Assign Technician modal for an invoice's service lines
   const [serviceAssign, setServiceAssign] = useState(null);
-  const [projectOptions, setProjectOptions] = useState({ customers: [], devices: [], kits: [] });
-  const [projectCustomer, setProjectCustomer] = useState(null);
-  const [projectItem, setProjectItem] = useState(EMPTY_PROJECT_ITEM);
-  const [projectItems, setProjectItems] = useState([]);
-  const [projectEta, setProjectEta] = useState('');
-  const [projectGst, setProjectGst] = useState({ cgst: '', sgst: '' });
-  const [projectError, setProjectError] = useState('');
-  const [projectSaving, setProjectSaving] = useState(false);
   const [devices, setDevices] = useState([]);
   const [pendingAssignments, setPendingAssignments] = useState([]);
   const [metrics, setMetrics] = useState({ total: 0, active: 0, expiringSoon: 0, expired: 0 });
@@ -140,7 +108,6 @@ export default function Devices() {
   const [customType, setCustomType] = useState('');
   const [addingType, setAddingType] = useState(false);
 
-  const { guard: guardProjectModal } = useUnsavedChanges([projectCustomer, projectItem, projectItems, projectEta, projectGst], showProjectModal);
   const { guard: guardAddDeviceModal } = useUnsavedChanges([newDeviceData, customType], showAddDeviceModal);
 
   const fetchDeviceTypes = async () => {
@@ -610,74 +577,6 @@ export default function Devices() {
     }
   };
 
-  // Customers (with their active-invoice flag) and the inventory catalog are loaded once and reused
-  const openProjectModal = async () => {
-    setShowProjectModal(true);
-    if (projectOptions.customers.length > 0) return;
-    try {
-      const headers = { headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` } };
-      const [customersRes, itemOptionsRes] = await Promise.all([
-        axios.get(`${API_URL}/invoices/coordinator-project/customers`, headers),
-        axios.get(`${API_URL}/invoices/item-options`, headers)
-      ]);
-      setProjectOptions({ customers: customersRes.data || [], devices: itemOptionsRes.data?.devices || [], kits: itemOptionsRes.data?.kits || [] });
-    } catch (err) {
-      setProjectError(err.response?.data?.message || 'Failed to load customers and devices');
-    }
-  };
-
-  const closeProjectModal = () => {
-    setShowProjectModal(false);
-    setProjectCustomer(null);
-    setProjectItem(EMPTY_PROJECT_ITEM);
-    setProjectItems([]);
-    setProjectEta('');
-    setProjectGst({ cgst: '', sgst: '' });
-    setProjectError('');
-  };
-
-  const handleAddProjectItem = () => {
-    const quantity = Number(projectItem.quantity);
-    if (projectItem.type === 'Kit' ? !projectItem.kit_id : !projectItem.device_id) {
-      return setProjectError(projectItem.type === 'Kit' ? 'Select a kit' : 'Select an item from the inventory catalog');
-    }
-    if (!Number.isInteger(quantity) || quantity <= 0) return setProjectError('Quantity must be a whole number greater than 0');
-    if (Number(projectItem.unit_price || 0) < 0 || Number(projectItem.discount_value || 0) < 0) return setProjectError('Rate and discount cannot be negative');
-    const item = { ...projectItem, quantity };
-    delete item.device; // catalog row is only needed for the picker
-    setProjectItems(prev => [...prev, item]);
-    setProjectItem(EMPTY_PROJECT_ITEM);
-    setProjectError('');
-  };
-
-  const handleCreateProject = async (e) => {
-    e.preventDefault();
-    if (!projectCustomer) return setProjectError('Select a customer');
-    if (projectItems.length === 0) return setProjectError('Add at least one device');
-    if (!projectEta) return setProjectError('Select the estimated date and time');
-    const dateError = etaError(projectEta);
-    if (dateError) return setProjectError(dateError);
-    if ([projectGst.cgst, projectGst.sgst].some(v => v !== '' && !(Number(v) >= 0 && Number(v) <= 100))) {
-      return setProjectError('CGST and SGST must be between 0 and 100');
-    }
-    setProjectSaving(true);
-    setProjectError('');
-    try {
-      await axios.post(`${API_URL}/invoices/coordinator-project`, {
-        customer_id: projectCustomer.value, eta: projectEta, items: projectItems,
-        cgst_percentage: Number(projectGst.cgst || 0), sgst_percentage: Number(projectGst.sgst || 0)
-      }, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` }
-      });
-      closeProjectModal();
-      fetchPendingAssignments();
-    } catch (err) {
-      setProjectError(err.response?.data?.message || 'Failed to create project');
-    } finally {
-      setProjectSaving(false);
-    }
-  };
-
   const assignDevicesLink = (assignment) =>
     `/devices/new?invoice=${assignment.invoice_number}&invoiceId=${assignment.id}&customerId=${assignment.customer_id}&customerName=${encodeURIComponent(assignment.company_name || assignment.client_name)}`;
 
@@ -824,13 +723,6 @@ export default function Devices() {
         <div>
           <h2 className="fw-extrabold" style={{ letterSpacing: '-0.8px' }}>Device Assignments</h2>
           <p className="text-muted" style={{ fontSize: '0.9rem' }}>Manage device assignments for trucks, SIM cards, and subscription renewals.</p>
-        </div>
-        <div className="d-flex gap-2">
-          {isCoordinator && (
-            <button type="button" className="btn btn-primary rounded-pill px-3 fw-bold d-flex align-items-center gap-1 shadow-sm text-nowrap" onClick={openProjectModal}>
-              <Plus size={16} /> Create Project
-            </button>
-          )}
         </div>
       </div>
 
@@ -1352,239 +1244,6 @@ export default function Devices() {
           </div>
         )}
       </div>
-
-      {/* CREATE PROJECT MODAL (Project Coordinator) */}
-      {showProjectModal && createPortal(
-        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1050 }}>
-          <div className="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
-            <form className="modal-content border-0 rounded-4 shadow-lg modal-content-premium" onSubmit={handleCreateProject}>
-              <div className="modal-header border-bottom p-4">
-                <h5 className="modal-title fw-extrabold">Create Project</h5>
-                <button type="button" className="btn-close" onClick={() => guardProjectModal(closeProjectModal)}></button>
-              </div>
-              <div className="modal-body p-4">
-                {projectError && <div className="alert alert-danger border-0 rounded-3 py-2 px-3 mb-3">{projectError}</div>}
-
-                <div className="mb-3">
-                  <label className="form-label small fw-semibold mb-1">Customer <span className="text-danger">*</span></label>
-                  <Select
-                    options={projectOptions.customers.map(c => ({ value: c.id, label: c.name, customer: c }))}
-                    value={projectCustomer}
-                    onChange={(option) => { setProjectCustomer(option); setProjectError(''); }}
-                    isClearable
-                    isSearchable
-                    placeholder="-- Search / Select Customer --"
-                    menuPortalTarget={document.body}
-                    styles={selectMenuStyles}
-                  />
-                  {projectCustomer && !Number(projectCustomer.customer.has_active_invoice) && (
-                    <small className="text-danger fw-semibold d-block mt-1">No active invoice found for this customer</small>
-                  )}
-                </div>
-
-                <fieldset className="border rounded-3 p-3 mb-3 bg-light">
-                  <legend className="float-none w-auto px-2 mb-0 small fw-bold text-primary">Add Device</legend>
-                  <div className="row g-3 mb-3">
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold mb-1">Product Type</label>
-                      <select
-                        className="form-select form-select-sm rounded-3"
-                        value={projectItem.type}
-                        onChange={(e) => setProjectItem({ ...EMPTY_PROJECT_ITEM, type: e.target.value, validity_period: ['Device', 'Kit'].includes(e.target.value) ? '1 Year' : '' })}
-                      >
-                        {PROJECT_TYPE_OPTIONS.map(o => <option key={o.type} value={o.type}>{o.label}</option>)}
-                      </select>
-                    </div>
-                    {projectItem.type === 'Kit' ? (
-                    <div className="col-md-8">
-                      <label className="form-label small fw-semibold mb-1">Select Kit / Package</label>
-                      <Select
-                        options={projectOptions.kits.map(kit => ({ value: kit.id, label: `${kit.name} (prints as "${kit.display_name}")`, kit }))}
-                        value={projectItem.kit_id ? { value: projectItem.kit_id, label: projectItem.kit_label } : null}
-                        onChange={(option) => {
-                          if (!option) {
-                            setProjectItem(prev => ({ ...EMPTY_PROJECT_ITEM, type: prev.type, validity_period: prev.validity_period }));
-                            return;
-                          }
-                          const kit = option.kit;
-                          const parts = (kit.items || []).map(p => ({ device_id: p.device_id, name: p.name, type: p.type, quantity: Number(p.quantity) || 1 }));
-                          // Rate: the parts' catalog prices added up (editable below)
-                          const partsTotal = (kit.items || []).reduce((sum, p) => sum + (parseFloat(p.price) || 0) * (Number(p.quantity) || 1), 0);
-                          setProjectItem(prev => ({
-                            ...prev,
-                            kit_id: kit.id,
-                            kit_label: option.label,
-                            kit_parts: parts,
-                            device_id: null,
-                            name: kit.display_name,
-                            unit_price: partsTotal,
-                            hsn_sac: (kit.items || []).find(p => p.hsn_code)?.hsn_code || '',
-                            unit: 'Piece'
-                          }));
-                        }}
-                        isClearable
-                        isSearchable
-                        placeholder={projectOptions.kits.length ? '-- Search / Select Kit --' : 'No kits yet. Create them under Kits / Packages.'}
-                        menuPortalTarget={document.body}
-                        styles={selectMenuStyles}
-                      />
-                      {projectItem.kit_parts?.length > 0 && (
-                        <small className="text-muted d-block mt-1">Items: {kitPartsLabel(projectItem.kit_parts)}</small>
-                      )}
-                    </div>
-                    ) : (
-                    <div className="col-md-8">
-                      <label className="form-label small fw-semibold mb-1">Select Item from Inventory Catalog</label>
-                      <Select
-                        options={projectOptions.devices.filter(d => getProductType(d.type) === projectItem.type).map(d => ({ value: d.id, label: d.name, device: d }))}
-                        formatOptionLabel={({ label, device }) => {
-                          const stock = Number(device?.stock_count || 0);
-                          return (
-                            <div className="d-flex justify-content-between align-items-center w-100" style={{ fontSize: '0.88rem' }}>
-                              <span className="fw-semibold text-dark me-2">{label}</span>
-                              {device && (
-                                <span className="d-flex align-items-center gap-2">
-                                  <span className="fw-bold text-primary">{formatINR(device.price)}</span>
-                                  <span className={`badge ${stock > 0 ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}`}>{stock > 0 ? `${stock} in stock` : 'Out of stock'}</span>
-                                </span>
-                              )}
-                            </div>
-                          );
-                        }}
-                        value={projectItem.device_id ? { value: projectItem.device_id, label: projectItem.name, device: projectItem.device } : null}
-                        onChange={(option) => setProjectItem(prev => option ? {
-                          ...prev,
-                          device: option.device,
-                          device_id: option.device.id,
-                          name: option.device.name,
-                          unit_price: Number(option.device.price || 0),
-                          hsn_sac: option.device.hsn_code || option.device.sac_code || '',
-                          unit: option.device.default_unit || 'Piece'
-                        } : { ...EMPTY_PROJECT_ITEM, type: prev.type, validity_period: prev.validity_period })}
-                        isClearable
-                        isSearchable
-                        placeholder="-- Search / Select Item --"
-                        menuPortalTarget={document.body}
-                        styles={selectMenuStyles}
-                      />
-                    </div>
-                    )}
-                  </div>
-                  <div className="row g-3 mb-3">
-                    <div className="col-6 col-md-3">
-                      <label className="form-label small fw-semibold mb-1">HSN / SAC Code</label>
-                      <input type="text" className="form-control form-control-sm rounded-3" value={projectItem.hsn_sac} onChange={(e) => setProjectItem({ ...projectItem, hsn_sac: e.target.value })} />
-                    </div>
-                    <div className="col-6 col-md-3">
-                      <label className="form-label small fw-semibold mb-1">Quantity</label>
-                      <input type="number" min="1" step="1" className="form-control form-control-sm rounded-3" value={projectItem.quantity} onChange={(e) => setProjectItem({ ...projectItem, quantity: e.target.value })} />
-                    </div>
-                    <div className="col-6 col-md-3">
-                      <label className="form-label small fw-semibold mb-1">Unit</label>
-                      <select className="form-select form-select-sm rounded-3" value={projectItem.unit} onChange={(e) => setProjectItem({ ...projectItem, unit: e.target.value })}>
-                        {[...new Set([...PRODUCT_UNITS, projectItem.unit])].map(u => <option key={u} value={u}>{u}</option>)}
-                      </select>
-                    </div>
-                    <div className="col-6 col-md-3">
-                      <label className="form-label small fw-semibold mb-1">Catalog Rate (₹)</label>
-                      <input type="number" min="0" step="0.01" className="form-control form-control-sm rounded-3" placeholder="0.00" value={projectItem.unit_price} onChange={(e) => setProjectItem({ ...projectItem, unit_price: e.target.value })} />
-                    </div>
-                  </div>
-                  <div className="row g-3 align-items-end">
-                    <div className="col-md-5">
-                      <label className="form-label small fw-semibold mb-1">Item Discount (Optional)</label>
-                      <div className="input-group input-group-sm">
-                        <input type="number" min="0" step="0.01" className="form-control" placeholder="0" value={projectItem.discount_value} onChange={(e) => setProjectItem({ ...projectItem, discount_value: e.target.value })} />
-                        {[['percentage', '%'], ['amount', '₹ Amount']].map(([value, label]) => (
-                          <button key={value} type="button" className={`btn ${projectItem.discount_type === value ? 'btn-primary' : 'btn-outline-secondary bg-white text-dark'}`} onClick={() => setProjectItem({ ...projectItem, discount_type: value })}>{label}</button>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="col-md-4">
-                      <label className="form-label small fw-semibold mb-1">Validity Period</label>
-                      <input type="text" className="form-control form-control-sm rounded-3" value={projectItem.validity_period} onChange={(e) => setProjectItem({ ...projectItem, validity_period: e.target.value })} />
-                    </div>
-                    <div className="col-md-3">
-                      <button type="button" className="btn btn-sm btn-outline-primary rounded-pill fw-bold w-100" onClick={handleAddProjectItem}>
-                        <Plus size={14} className="me-1" /> Add Device
-                      </button>
-                    </div>
-                  </div>
-                </fieldset>
-
-                {projectItems.length > 0 && (
-                  <div className="table-responsive border rounded-3 mb-3">
-                    <table className="table table-sm align-middle mb-0" style={{ fontSize: '0.82rem' }}>
-                      <thead className="table-light">
-                        <tr><th>Item</th><th className="text-center">Qty</th><th className="text-end">Rate</th><th className="text-end">Net</th><th></th></tr>
-                      </thead>
-                      <tbody>
-                        {projectItems.map((item, index) => (
-                          <tr key={`${item.device_id || item.kit_id}-${index}`}>
-                            <td>
-                              <span className="fw-semibold text-dark">{item.name}</span> <span className="badge bg-light text-secondary border">{item.type}</span>
-                              {item.kit_parts?.length > 0 && <div className="text-muted small">{kitPartsLabel(item.kit_parts)}</div>}
-                            </td>
-                            <td className="text-center">{item.quantity} {item.unit}</td>
-                            <td className="text-end">{formatINR(item.unit_price)}</td>
-                            <td className="text-end fw-bold">{formatINR(getProjectLineNet(item))}</td>
-                            <td className="text-end">
-                              <button type="button" className="btn btn-sm btn-link text-danger p-0" title="Remove" onClick={() => setProjectItems(prev => prev.filter((_, i) => i !== index))}><X size={16} /></button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                <div className="row g-3 mb-3">
-                  {[['cgst', 'CGST (%)'], ['sgst', 'SGST (%)']].map(([key, label]) => (
-                    <div className="col-6 col-md-3" key={key}>
-                      <label className="form-label small fw-semibold mb-1">{label}</label>
-                      <input
-                        type="number" min="0" max="100" step="0.01" placeholder="0"
-                        className="form-control form-control-sm rounded-3"
-                        value={projectGst[key]}
-                        onChange={(e) => setProjectGst(prev => ({ ...prev, [key]: e.target.value }))}
-                      />
-                    </div>
-                  ))}
-                  {projectItems.length > 0 && (() => {
-                    const taxable = projectItems.reduce((sum, item) => sum + getProjectLineNet(item), 0);
-                    const cgst = taxable * Number(projectGst.cgst || 0) / 100;
-                    const sgst = taxable * Number(projectGst.sgst || 0) / 100;
-                    return (
-                      <div className="col-md-6">
-                        <table className="table table-sm mb-0" style={{ fontSize: '0.82rem' }}>
-                          <tbody>
-                            <tr><td className="text-muted">Taxable Amount</td><td className="text-end">{formatINR(taxable)}</td></tr>
-                            <tr><td className="text-muted">CGST</td><td className="text-end">{formatINR(cgst)}</td></tr>
-                            <tr><td className="text-muted">SGST</td><td className="text-end">{formatINR(sgst)}</td></tr>
-                            <tr><td className="fw-bold">Total</td><td className="text-end fw-bold">{formatINR(taxable + cgst + sgst)}</td></tr>
-                          </tbody>
-                        </table>
-                      </div>
-                    );
-                  })()}
-                </div>
-
-                <div>
-                  <label className="form-label small fw-semibold mb-1">Estimated Completion Date & Time <span className="text-danger">*</span></label>
-                  <input type="datetime-local" className="form-control form-control-premium" min={todayInputMin()} value={projectEta} onChange={(e) => setProjectEta(e.target.value)} />
-                </div>
-              </div>
-              <div className="modal-footer border-top p-3">
-                <button type="button" className="btn btn-outline-secondary rounded-pill px-4" onClick={() => guardProjectModal(closeProjectModal)}>Cancel</button>
-                <button type="submit" className="btn btn-primary rounded-pill px-4 fw-bold" disabled={projectSaving || !projectCustomer || projectItems.length === 0}>
-                  {projectSaving ? 'Creating...' : 'Create Project'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>,
-        document.body
-      )}
 
       {/* ASSIGN TECHNICIAN FOR SERVICE MODAL */}
       {serviceAssign && (

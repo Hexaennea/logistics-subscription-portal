@@ -25,6 +25,7 @@ import Inventory from './pages/Inventory';
 import Kits from './pages/Kits';
 import DeviceDetails from './pages/DeviceDetails';
 import Invoices from './pages/Invoices';
+import InvoiceRequests from './pages/InvoiceRequests';
 import DeviceAppLogins from './pages/DeviceAppLogins';
 import Tickets from './pages/Tickets';
 import ProjectManagement from './pages/ProjectManagement';
@@ -204,6 +205,12 @@ function AppContent() {
       <Route path="/device-app-users" element={
         <ProtectedRoute permission="devices.view">
           <DeviceAppLogins />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/invoice-requests" element={
+        <ProtectedRoute roles={['Super Admin']}>
+          <InvoiceRequests />
         </ProtectedRoute>
       } />
 

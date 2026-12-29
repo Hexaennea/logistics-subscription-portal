@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Package, Users, CreditCard, UserSquare2, History, Contact, Box,
-  FileText, ReceiptText, Smartphone, HardHat, Settings, Boxes, ClipboardList, ClipboardCheck, Wrench, Code, Layers, Cpu
+  FileClock, FileText, ReceiptText, Smartphone, HardHat, Settings, Boxes, ClipboardList, ClipboardCheck, Wrench, Code, Layers, Cpu
 } from 'lucide-react';
 
 // Roles that can open the Customer Dashboard (the backend enforces the same list)
@@ -32,6 +32,7 @@ export const navigation = [
     items: [
       { path: '/invoices', label: 'Invoices', icon: FileText, permission: 'invoices.view', hideForRoles: ['Project Coordinator'] },
       { path: '/proforma-invoices', label: 'Proforma Invoices', icon: ReceiptText, permission: 'invoices.view', hideForRoles: ['Project Coordinator'] },
+      { path: '/invoice-requests', label: 'Invoice Requests', icon: FileClock, roles: ['Super Admin'], badge: 'invoice_requests' },
     ],
   },
   {

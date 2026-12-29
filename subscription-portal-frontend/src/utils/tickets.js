@@ -11,7 +11,9 @@ export const STATUSES = {
   review: { label: 'Waiting for your review', tone: 'blue', badge: () => 'Waiting for your review' },
   rework: { label: 'Rework needed', tone: 'red', badge: () => 'Rework needed' },
   closed: { label: 'Closed', tone: 'green' },
-  cancelled: { label: 'Cancelled', tone: 'neutral' }
+  cancelled: { label: 'Cancelled', tone: 'neutral' },
+  approval: { label: 'Waiting for Super Admin approval', tone: 'blue', badge: () => 'Waiting for approval' },
+  not_approved: { label: 'Invoice rejected', tone: 'red', badge: () => 'Invoice rejected' }
 };
 const PROJECT_STATUS = {
   Accepted: 'accepted', 'In Progress': 'progress', 'Waiting Approval': 'review',

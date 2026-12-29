@@ -1,4 +1,6 @@
 // Rules for a staff account's details (Staff Management, "Add technician"). Each returns the problem, or null.
+import { isValidSimNumber } from './validation';
+
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const validateName = (rawName) => {
@@ -8,6 +10,9 @@ export const validateName = (rawName) => {
   if (!/^[A-Za-z][A-Za-z .'-]*$/.test(name)) return 'Full name can contain only letters, spaces, dot, apostrophe and hyphen.';
   return null;
 };
+
+// Optional: 10 digits, with or without +91
+export const validateMobile = (rawMobile) => (!(rawMobile || '').trim() || isValidSimNumber(rawMobile) ? null : 'Enter a valid 10-digit mobile number.');
 
 // users: the accounts already known, to catch a duplicate before saving
 export const validateEmail = (rawEmail, users = []) => {

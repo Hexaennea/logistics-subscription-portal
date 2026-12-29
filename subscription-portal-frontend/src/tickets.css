@@ -1,7 +1,7 @@
 /* Tickets list, in the style of App_Sub's */
 .tk-muted { font-weight: 400; color: var(--text-tertiary); }
 .tk-filters { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem; }
-.tk-filters .form-select { width: 175px; } .tk-filters .tk-place { width: 130px; } .tk-filters .tk-sort { width: 150px; margin-left: auto; }
+.tk-filters .form-select { width: 175px; } .tk-filters .tk-sort { width: 150px; margin-left: auto; }
 .tk-search { position: relative; flex: 0 1 290px; } .tk-search svg { position: absolute; top: 50%; left: 12px; transform: translateY(-50%); color: var(--text-tertiary); } .tk-search input { padding-left: 34px; }
 .tk-card { overflow: hidden; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-secondary); box-shadow: var(--card-shadow); }
 .tk-empty { padding: 3rem 1rem; text-align: center; font-size: 0.875rem; color: var(--text-tertiary); }
@@ -31,6 +31,10 @@
 .tk-list dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin: 0; font-size: 0.75rem; } .tk-list dt { font-weight: 400; color: var(--text-tertiary); } .tk-list dd { margin: 0; }
 @media (max-width: 1199.98px) { .tk-scroll { display: none; } .tk-list { display: block; } }
 @media (max-width: 575.98px) { .tk-filters { display: grid; grid-template-columns: 1fr 1fr; } .tk-filters > * { width: 100% !important; min-width: 0; margin: 0 !important; } .tk-filters .tk-search { grid-column: 1 / -1; } }
+
+/* Invoice requests: the Super Admin's list */
+.ir-page .tk-scroll { max-height: calc(100vh - 290px); }
+.ir-totals { display: grid; gap: 4px; max-width: 260px; margin: 1rem 0 0 auto; } .ir-totals div { display: flex; justify-content: space-between; } .ir-totals dt { font-weight: 400; color: var(--text-tertiary); } .ir-totals dd { margin: 0; } .ir-totals .total, .ir-totals .total dt { font-weight: 600; color: var(--text-primary); }
 
 /* Ticket panel */
 .tp-panel.offcanvas { --bs-offcanvas-width: min(576px, 100vw); background: var(--bg-secondary); color: var(--text-primary); font-size: 0.875rem; }
