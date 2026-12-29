@@ -17,8 +17,8 @@ const EMPTY_FORM = { id: null, name: '', display_name: '', is_active: true, item
 
 export default function Kits() {
   const { user, checkPermission } = useAuth();
-  // Project Coordinators may also create / edit kits
-  const canEdit = checkPermission('devices.create') || user?.role === 'Project Coordinator';
+  // Admins may also create / edit kits
+  const canEdit = checkPermission('devices.create') || user?.role === 'Admin';
 
   const [kits, setKits] = useState([]);
   const [catalog, setCatalog] = useState([]);

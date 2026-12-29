@@ -47,7 +47,7 @@ ALTER TABLE `subscription_plans`
 ALTER TABLE `portal_invoices`
     ADD COLUMN `source_proforma_id` VARCHAR(255) NULL;
 
--- Portal user who created the invoice/proforma (lets Project Coordinators see the proformas they created)
+-- Portal user who created the invoice/proforma (lets Admins see the proformas they created)
 ALTER TABLE `portal_invoices`
     ADD COLUMN `created_by` VARCHAR(255) NULL,
     ADD INDEX `idx_created_by` (`created_by`);

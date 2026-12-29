@@ -1,6 +1,7 @@
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const pool = require('../config/db');
+const { savedNames } = require('../utils/roles');
 const { verifyToken } = require('../middleware/auth');
 const { logActivity } = require('../config/helpers');
 const multer = require('multer');
@@ -20,7 +21,7 @@ function toPaymentDateTime(value) {
 const PAYMENT_MODE_LABELS = { cash: 'Cash', upi: 'UPI', bank_transfer: 'Bank Transfer', cheque: 'Cheque' };
 const REMARKS_MAX = 60;
 // Roles that can be picked as "Received By" on Record Payment (printed on the receipt)
-const RECEIVED_BY_ROLES = ['Super Admin', 'Sales Admin', 'Project Coordinator'];
+const RECEIVED_BY_ROLES = ['Super Admin', 'Sales Admin', 'Admin'];
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
@@ -51,12 +52,12 @@ router.post('/', verifyToken, handleOptionalUpload, async (req, res) => {
         if (cleanRemarks.length > REMARKS_MAX) {
             return res.status(400).json({ success: false, message: `Remarks must be ${REMARKS_MAX} characters or fewer` });
         }
-        // "Received By": an active Super Admin / Sales Admin / Project Coordinator; not given, the user recording the payment
+        // "Received By": an active Super Admin / Sales Admin / Admin; not given, the user recording the payment
         let receivedBy = req.user?.id || null;
         if (received_by) {
             const [[receiver]] = await pool.query(
                 "SELECT id FROM `portal_users` WHERE id = ? AND is_active = 1 AND role IN (?)",
-                [received_by, RECEIVED_BY_ROLES]
+                [received_by, savedNames(...RECEIVED_BY_ROLES)]
             );
             if (!receiver) {
                 return res.status(400).json({ success: false, message: 'Received By must be an active Super Admin, Sales Admin or Admin' });

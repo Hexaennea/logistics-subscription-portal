@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { roleLabel } from '../utils/roles';
+import { roleName } from '../utils/roles';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
@@ -26,7 +26,7 @@ const PAYMENT_MODE_LABELS = Object.fromEntries(PAYMENT_MODE_OPTIONS);
 // Payment remarks fit on one receipt line; the quick picks keep common remarks spelled the same
 const REMARKS_MAX = 60;
 // Roles listed in "Received By" on Record Payment (the backend accepts only these)
-const RECEIVED_BY_ROLES = ['Super Admin', 'Sales Admin', 'Project Coordinator'];
+const RECEIVED_BY_ROLES = ['Super Admin', 'Sales Admin', 'Admin'];
 const REMARK_SUGGESTIONS = ['Advance Payment', 'Part Payment', 'Balance Payment', 'Final Payment', 'After Installation'];
 
 // payment_date is saved as IST wall-clock time and arrives as "…Z", so it is shown in UTC to keep the
@@ -165,7 +165,7 @@ const toDateTimeLocal = (value) => {
 };
 
 // readOnly: view the document and its PDF only — no status changes, email, convert, decline,
-// duplicate, cancel, assign or payment actions (used for Project Coordinators)
+// duplicate, cancel, assign or payment actions (used for Admins)
 export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCancel, onDelete, onRegenerate, readOnly = false }) {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState('overview');
@@ -505,12 +505,12 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
       // Active users, minus the logged-in user (you don't assign the work to yourself)
       const activeUsers = allUsers.filter(u => (Number(u.is_active) === 1 || u.is_active === true) && u.id !== user?.id);
 
-      // Coordinator: Project Coordinators only. Developer: same staff as before, minus Super Admins
-      setCoordinators(activeUsers.filter(u => u.role === 'Project Coordinator'));
-      setDevelopers(activeUsers.filter(u => ['Developer', 'Admin', 'Sales Admin'].includes(u.role)));
+      // Admins only. Developer: same staff as before, minus Super Admins
+      setCoordinators(activeUsers.filter(u => u.role === 'Admin'));
+      setDevelopers(activeUsers.filter(u => ['Developer', 'Sales Admin'].includes(u.role)));
 
       // Field technician picker keeps its broader staff list
-      const staff = activeUsers.filter(u => ['Project Coordinator', 'Super Admin', 'Admin', 'Sales Admin'].includes(u.role));
+      const staff = activeUsers.filter(u => ['Admin', 'Super Admin', 'Sales Admin'].includes(u.role));
       setTechStaff(staff.length > 0 ? staff : activeUsers);
     } catch (err) {
       console.error('Failed to fetch coordinators', err);
@@ -981,7 +981,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
   const hasSubscription = Number(invoice.has_subscription) > 0 || (Array.isArray(invoice.items) && invoice.items.some(i => String(i.type || i.item_type).toLowerCase() === 'subscription'));
   const showCoordinator = !isProforma && (hasDevice || (!hasDevice && !hasSubscription));
   const showDeveloper = !isProforma && (hasSubscription || (!hasDevice && !hasSubscription));
-  // A declined / rejected invoice cannot get a Project Coordinator (or Developer) assigned
+  // A declined / rejected invoice cannot get an Admin (or Developer) assigned
   const isDeclined = invoice?.status === 'declined' || invoice?.status === 'rejected';
   const DECLINED_ASSIGN_MSG = `This ${isProforma ? 'proposal' : 'invoice'} was declined, so an Admin cannot be assigned.`;
 
@@ -1019,7 +1019,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
     return allActions.filter(a => a.key !== s);
   };
 
-  // Editing (and regenerating) is allowed until the Project Coordinator assigns a technician
+  // Editing (and regenerating) is allowed until the Admin assigns a technician
   const hasInstallationProjects = (installationData?.installation_projects || []).length > 0;
   const technicianAssigned = (installationData?.installation_projects || []).some(p => p.technician_id || p.technician_name);
   const EDIT_LOCKED_MSG = 'This invoice cannot be edited because a technician has already been assigned.';
@@ -1725,7 +1725,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                       </div>
                     ) : (
                       <>
-                        {/* Project Coordinator Row (devices only; not for ERP / device-subscription invoices) */}
+                        {/* Admin Row (devices only; not for ERP / device-subscription invoices) */}
                         {showCoordinator && (
                         <div className="p-3 rounded-3 d-flex align-items-center justify-content-between" style={{ backgroundColor: '#f8fafc', border: '1px solid #f1f5f9' }}>
                           <div>
@@ -1891,7 +1891,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                       <div className="position-absolute rounded-circle" style={{ width: '10px', height: '10px', left: '-19px', top: '4px', backgroundColor: '#f97316' }}></div>
                       <div className="fw-bold text-dark" style={{ fontSize: '0.85rem' }}>{isProforma ? 'Proforma Created' : 'Invoice Created'}</div>
                       <small className="text-muted" style={{ fontSize: '0.75rem' }}>
-                        {invoice.created_by_name ? `${invoice.created_by_name}${invoice.created_by_role ? ` (${invoice.created_by_role})` : ''} · ` : ''}{new Date(invoice.created_at).toLocaleDateString('en-GB')} {new Date(invoice.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                        {invoice.created_by_name ? `${invoice.created_by_name}${invoice.created_by_role ? ` (${roleName(invoice.created_by_role)})` : ''} · ` : ''}{new Date(invoice.created_at).toLocaleDateString('en-GB')} {new Date(invoice.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
                       </small>
                     </div>
 
@@ -2763,7 +2763,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                         {RECEIVED_BY_ROLES.map(role => {
                           const people = (receivers || []).filter(u => u.role === role);
                           return people.length > 0 && (
-                            <optgroup key={role} label={roleLabel(role)}>
+                            <optgroup key={role} label={roleName(role)}>
                               {people.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                             </optgroup>
                           );
@@ -2833,7 +2833,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                           <label className="form-label fw-bold d-flex align-items-center gap-2"><User size={16} /> Select Admin</label>
                           <select className="form-select form-control-premium" value={assignData.coordinatorId} onChange={(e) => setAssignData({ ...assignData, coordinatorId: e.target.value })}>
                             <option value="">-- Choose Admin --</option>
-                            {coordinators.map(c => <option key={c.id} value={c.id}>{c.name} ({roleLabel(c.role) || c.email})</option>)}
+                            {coordinators.map(c => <option key={c.id} value={c.id}>{c.name} ({roleName(c.role) || c.email})</option>)}
                           </select>
                         </div>
                         <div>
@@ -2850,7 +2850,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                           <label className="form-label fw-bold d-flex align-items-center gap-2"><User size={16} /> Select Developer</label>
                           <select className="form-select form-control-premium" value={assignData.developerId} onChange={(e) => setAssignData({ ...assignData, developerId: e.target.value })}>
                             <option value="">-- Choose Developer --</option>
-                            {developers.map(d => <option key={d.id} value={d.id}>{d.name} ({roleLabel(d.role) || d.email})</option>)}
+                            {developers.map(d => <option key={d.id} value={d.id}>{d.name} ({roleName(d.role) || d.email})</option>)}
                           </select>
                         </div>
                         <div>
@@ -3321,7 +3321,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                 >
                   <option value="">-- Select Field Technician --</option>
                   {techStaff.map(u => (
-                    <option key={u.id} value={u.id}>{u.name} ({u.email || roleLabel(u.role)})</option>
+                    <option key={u.id} value={u.id}>{u.name} ({u.email || roleName(u.role)})</option>
                   ))}
                 </select>
                 <label className="form-label text-muted small fw-semibold">Estimated Date & Time <span className="text-danger">*</span></label>

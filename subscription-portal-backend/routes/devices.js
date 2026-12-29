@@ -571,7 +571,7 @@ router.get('/', verifyToken, requirePermission('devices.view'), async (req, res)
         `;
         let params = [];
 
-        if (req.user.role === 'Project Coordinator') {
+        if (req.user.role === 'Admin') {
             query += " WHERE pi.assigned_coordinator_id = ?";
             params.push(req.user.id);
         }
@@ -1374,7 +1374,7 @@ router.delete('/:id', verifyToken, async (req, res) => {
         if (devices.length === 0) return res.status(404).json({ message: 'Device not found' });
 
         const dev = devices[0];
-        const isAssignedCoordinator = req.user.role === 'Project Coordinator' && dev.assigned_coordinator_id === req.user.id;
+        const isAssignedCoordinator = req.user.role === 'Admin' && dev.assigned_coordinator_id === req.user.id;
         if (!canDelete && !isAssignedCoordinator) {
             return res.status(403).json({ message: 'Forbidden: You do not have permission to delete this device' });
         }

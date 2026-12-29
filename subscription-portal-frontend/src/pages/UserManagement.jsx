@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { roleLabel } from '../utils/roles';
 import { 
   UserSquare2, 
   Plus, 
@@ -24,7 +23,7 @@ import { validateEmail, validateMobile, validateName, validatePassword } from '.
 export default function UserManagement() {
   const { checkPermission, user: loggedUser } = useAuth();
 
-  // Full staff access vs. "invite technicians only" (e.g. Project Coordinator)
+  // Full staff access vs. "invite technicians only" (e.g. Admin)
   const canInviteAnyRole = checkPermission('users.invite');
   const canInvite = canInviteAnyRole || checkPermission('users.invite_technician');
   const technicianOnly = canInvite && !canInviteAnyRole;
@@ -166,8 +165,8 @@ export default function UserManagement() {
     }
   };
 
-  const ADMIN_ROLE = 'Project Coordinator'; // shown as Admin; technicians call them, so they have a mobile number
-  const INVITABLE_ROLES = ['Sales Admin', 'Sales Executive', 'Support Team', 'Technician', 'Project Coordinator', 'Developer', 'Read Only Viewer'];
+  const ADMIN_ROLE = 'Admin'; // technicians call them, so they have a mobile number
+  const INVITABLE_ROLES = ['Sales Admin', 'Sales Executive', 'Support Team', 'Technician', 'Admin', 'Developer', 'Read Only Viewer'];
 
   const validateInviteForm = () => {
     return validateEmail(inviteEmail, users)
@@ -401,7 +400,7 @@ export default function UserManagement() {
           <option value="Sales Executive">Sales Executive</option>
           <option value="Support Team">Support Team</option>
           <option value="Technician">Technician</option>
-          <option value="Project Coordinator">{roleLabel('Project Coordinator')}</option>
+          <option value="Admin">Admin</option>
           <option value="Developer">Developer</option>
           <option value="Read Only Viewer">Read Only Viewer</option>
         </select>
@@ -455,7 +454,7 @@ export default function UserManagement() {
             loading={loading}
             columns={columns}
             actions={(row) => (
-              // Full staff managers act on anyone; technician-only managers (Project Coordinator) on Technician accounts
+              // Full staff managers act on anyone; technician-only managers (Admin) on Technician accounts
               (checkPermission('users.status') || (technicianOnly && row.role === 'Technician')) && (
                 <div className="d-flex align-items-center gap-2">
                   <button 
@@ -500,7 +499,7 @@ export default function UserManagement() {
                 <option value="Sales Executive">Sales Executive</option>
                 <option value="Support Team">Support Team</option>
                 <option value="Technician">Technician</option>
-                <option value="Project Coordinator">{roleLabel('Project Coordinator')}</option>
+                <option value="Admin">Admin</option>
                 <option value="Developer">Developer</option>
                 <option value="Read Only Viewer">Read Only Viewer</option>
               </select>
@@ -609,7 +608,7 @@ export default function UserManagement() {
                       required
                     >
                       {(technicianOnly ? ['Technician'] : INVITABLE_ROLES).map(r => (
-                        <option key={r} value={r}>{roleLabel(r)}</option>
+                        <option key={r} value={r}>{r}</option>
                       ))}
                     </select>
                     {technicianOnly && (

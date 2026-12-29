@@ -1,8 +1,9 @@
-// Urgent invoices raised by an admin (Project Coordinator). They wait in `invoice_requests` until a Super
+// Urgent invoices raised by an Admin. They wait in `invoice_requests` until a Super
 // Admin approves; only then is the invoice saved in portal_invoices, confirmed and assigned to that admin.
 const express = require('express');
 const { v4: uuidv4 } = require('uuid');
 const pool = require('../config/db');
+const { savedNames } = require('../utils/roles');
 const { verifyToken, requirePermission } = require('../middleware/auth');
 const { logActivity } = require('../config/helpers');
 const { syncEntitlementsFromInvoice } = require('./entitlements');
@@ -23,7 +24,7 @@ const fail = (res, err, message) => {
     return res.status(500).json({ message });
 };
 const requireRole = (role, message) => (req, res, next) => (req.user?.role === role ? next() : res.status(403).json({ message }));
-const adminOnly = requireRole('Project Coordinator', 'Only Admins can request an invoice');
+const adminOnly = requireRole('Admin', 'Only Admins can request an invoice');
 const superAdminOnly = requireRole('Super Admin', 'Only a Super Admin can approve or reject an invoice request');
 
 const isKit = (item) => String(item?.type || '').toLowerCase() === 'kit';
@@ -104,7 +105,7 @@ router.get('/customers', verifyToken, adminOnly, async (req, res) => {
 // ─── LIST ────────────────────────────────────────────────────────────────────
 // Super Admins see every request, an admin sees their own
 router.get('/', verifyToken, async (req, res) => {
-    const own = req.user.role === 'Project Coordinator';
+    const own = req.user.role === 'Admin';
     if (!own && req.user.role !== 'Super Admin') return res.status(403).json({ message: 'You cannot see invoice requests' });
     try {
         const [rows] = await pool.query(`
@@ -200,7 +201,7 @@ router.post('/:id/approve', verifyToken, superAdminOnly, async (req, res) => {
 
         const [[customer]] = await conn.query('SELECT Name, Company_short_name FROM `hexaennea_logistics_customers` WHERE id = ?', [request.customer_id]);
         if (!customer) throw problem(404, 'The customer no longer exists');
-        const [[admin]] = await conn.query("SELECT id FROM portal_users WHERE id = ? AND role = 'Project Coordinator' AND is_active = 1", [request.requested_by]);
+        const [[admin]] = await conn.query("SELECT id FROM portal_users WHERE id = ? AND role IN (?) AND is_active = 1", [request.requested_by, savedNames('Admin')]);
         if (!admin) throw problem(409, 'The admin who created this is no longer active. Reject it and create the invoice yourself.');
         const shortages = await findStockShortages(lines, { db: conn });
         if (shortages.length > 0) throw problem(400, stockShortageMessage(shortages));

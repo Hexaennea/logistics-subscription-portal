@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { API_URL } from '../config';
+import { roleName } from '../utils/roles';
 import { Send, User, Loader2, MessageCircle, Paperclip, X, FileText, Image as ImageIcon, Download } from 'lucide-react';
 import { useAuth } from '../App';
 
@@ -105,7 +106,7 @@ export default function AssignmentChat({ invoiceId, onClose }) {
                 <div key={msg.id} className={`d-flex flex-column ${isMine ? 'align-items-end' : 'align-items-start'}`}>
                   {!isMine && (
                     <span className="text-muted fw-bold mb-1" style={{ fontSize: '0.75rem', paddingLeft: '4px' }}>
-                      {msg.sender_name} <span className="fw-normal">({msg.sender_role})</span>
+                      {msg.sender_name} <span className="fw-normal">({roleName(msg.sender_role)})</span>
                     </span>
                   )}
                   <div 

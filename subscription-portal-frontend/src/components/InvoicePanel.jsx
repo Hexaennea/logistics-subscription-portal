@@ -70,7 +70,7 @@ function InvoiceBody({ row, canAssign, guardRef, onClose, onAssigned }) {
           : items === null && <p className="tk-muted mb-0" role="status">Loading invoice items...</p>}
       </div>
       <footer className="tp-foot align-items-center">
-        {!confirmed && <span className="tk-muted me-auto">The admin has to confirm this order first.</span>}
+        {!confirmed && <span className="tk-muted me-auto">This order has to be confirmed first.</span>}
         <button type="button" className="btn btn-outline-secondary" onClick={onClose}>Close</button>
         {confirmed && canAssign && <button type="button" className="btn btn-primary d-inline-flex align-items-center gap-1" onClick={() => setAdding(true)}><UserPlus size={16} /> Add technician</button>}
       </footer>

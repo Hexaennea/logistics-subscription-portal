@@ -632,8 +632,8 @@ export default function DeviceForm({ invoice, onAssigned, guardRef }) {
       }, { headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` } });
 
       if (embedded) return onAssigned();
-      // Project Coordinators have no Invoices page; send them back to Device Assignments
-      if ((invoiceId || invoiceNumber) && user?.role !== 'Project Coordinator') {
+      // Admins have no Invoices page; send them back to Device Assignments
+      if ((invoiceId || invoiceNumber) && user?.role !== 'Admin') {
         navigate(`/invoices/${invoiceId || invoiceNumber}`);
       } else {
         navigate('/devices');

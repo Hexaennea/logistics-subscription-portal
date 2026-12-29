@@ -1,4 +1,4 @@
-// How a ticket reads to the Project Coordinator (Tickets list, ticket panel)
+// How a ticket reads to the Admin (Tickets list, ticket panel)
 export const TYPES = { installation: 'Installation', service: 'Service' };
 
 // Every status a row can have: filter name, colour, and the text of the badge

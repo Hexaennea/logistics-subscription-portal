@@ -108,7 +108,7 @@ const ActionMenu = ({ row, handleToggleStatus, handleDelete, openEditModal, chec
 
 export default function DeviceAppLogins() {
   const { checkPermission, user } = useAuth();
-  const isCoordinator = user?.role === 'Project Coordinator';
+  const isCoordinator = user?.role === 'Admin';
   const seesNeeded = user?.role === 'Super Admin';
   const [users, setUsers] = useState([]);
   const [allCustomers, setCustomers] = useState([]);
@@ -274,7 +274,7 @@ export default function DeviceAppLogins() {
   };
 
   // Customer without an active subscription:
-  //  - Project Coordinator may create the user anyway; a plan can optionally be activated with an active user
+  //  - Admin may create the user anyway; a plan can optionally be activated with an active user
   //  - every other role is blocked until a plan is activated in Purchases & Renewals
   const customerHasNoPlan = Boolean(quotaInfo?.needsPlan);
   const showPlanPicker = isCoordinator && formData.is_active === 1 && customerHasNoPlan;

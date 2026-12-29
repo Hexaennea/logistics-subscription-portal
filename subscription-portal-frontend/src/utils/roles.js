@@ -1,4 +1,4 @@
-// Names shown for roles whose stored name differs. Role checks keep using the stored name.
-const ROLE_LABELS = { 'Project Coordinator': 'Admin' };
+// Admin was called "Project Coordinator" before; old activity logs and saved logins still have that name
+const OLD_NAMES = { 'Project Coordinator': 'Admin' };
 
-export const roleLabel = (role) => ROLE_LABELS[role] || role;
+export const roleName = (role) => OLD_NAMES[role] || role;

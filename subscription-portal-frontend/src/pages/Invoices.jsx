@@ -82,9 +82,9 @@ export default function Invoices() {
   const { pathname, search } = useLocation();
   const { user, checkPermission } = useAuth();
 
-  // Project Coordinators work with proformas only: they can create one (when their role has
+  // Admins work with proformas only: they can create one (when their role has
   // invoices.create) and view their own, but every other action stays hidden.
-  const proformaOnly = user?.role === 'Project Coordinator';
+  const proformaOnly = user?.role === 'Admin';
   const canCreate = !proformaOnly || checkPermission('invoices.create');
 
   const [activeTab, setActiveTab] = useState('view');
@@ -674,7 +674,7 @@ export default function Invoices() {
   const discountExceedsOutstanding = (totals) => invoicePaid && parseFloat(totals.netTotal) < paidOnEditingInvoice - 0.005;
   const outstandingDiscountMessage = () =>
     `A payment of ₹${paidOnEditingInvoice.toFixed(2)} is already recorded. The extra discount can be at most the outstanding amount (₹${outstandingOnEditingInvoice.toFixed(2)}), so the total can't go below ₹${paidOnEditingInvoice.toFixed(2)}.`;
-  // Items stay locked once a Developer is assigned. A Project Coordinator doesn't lock them: saving the
+  // Items stay locked once a Developer is assigned. An Admin doesn't lock them: saving the
   // edit removes the coordinator assignment instead (PUT /invoices/:id), to be assigned again
   const itemsLocked = !!editingInvoice?.assigned_developer_id;
 
@@ -1348,7 +1348,7 @@ export default function Invoices() {
     return { label: 'Pending', color: 'secondary', hex: '#6c757d' };
   };
 
-  // A role the invoice needs is still unassigned: a Project Coordinator for devices, a Developer
+  // A role the invoice needs is still unassigned: an Admin for devices, a Developer
   // for subscriptions; an invoice with neither kind of item counts until anyone is assigned.
   const isAwaitingAssignment = (inv) => {
     const hasDevice = Number(inv.has_device) > 0;
@@ -1744,7 +1744,7 @@ export default function Invoices() {
                             {(inv.assigned_coordinator_id || inv.assigned_developer_id) ? (
                               <>
                                 {inv.assigned_coordinator_id && (
-                                  <div className="text-muted mb-1 d-flex align-items-center" style={{ fontSize: '0.85rem' }} title={`Project Coordinator: ${inv.assigned_coordinator_name || ''}`}>
+                                  <div className="text-muted mb-1 d-flex align-items-center" style={{ fontSize: '0.85rem' }} title={`Admin: ${inv.assigned_coordinator_name || ''}`}>
                                     <User size={12} className="me-1 flex-shrink-0" />
                                     <span className="text-truncate"><span className="text-secondary">Admin:</span> <span className="text-dark">{inv.assigned_coordinator_name}</span></span>
                                   </div>

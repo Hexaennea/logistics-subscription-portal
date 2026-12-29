@@ -310,7 +310,7 @@ export default function ProjectDetails() {
     } catch (err) {
       console.error(err);
       if (err.response?.status === 404) navigate('/projects');
-      // Moved to another Project Coordinator (e.g. the invoice's coordinator was changed)
+      // Moved to another Admin (e.g. the invoice's coordinator was changed)
       if (err.response?.status === 403) {
         showAlert(err.response?.data?.error || 'This project is assigned to another Admin.');
         navigate('/projects');
@@ -715,19 +715,16 @@ export default function ProjectDetails() {
 
   const isTechnician = user?.id == project?.technician_id || user?.role?.toLowerCase() === 'technician';
   const isCoordinator = user?.id == project?.coordinator_id || 
-                        user?.role?.toLowerCase() === 'project coordinator' || 
-                        user?.role?.toLowerCase() === 'coordinator';
+                        user?.role === 'Admin';
   const canApprove = checkPermission('projects.view') && (
     isCoordinator ||
     !project.coordinator_id ||
-    user?.role === 'Admin' ||
     user?.role === 'Super Admin' ||
-    user?.role === 'Sales Admin' ||
-    user?.role === 'Project Coordinator'
+    user?.role === 'Sales Admin'
   );
 
   const canReassign = project.status === 'Assigned' && (
-    user?.role === 'Project Coordinator' || ['Admin', 'Super Admin'].includes(user?.role) || String(user?.id) === String(project.coordinator_id)
+    ['Admin', 'Super Admin'].includes(user?.role) || String(user?.id) === String(project.coordinator_id)
   );
   const technicianOptions = portalUsers
     .filter(u => u.role === 'Technician' && String(u.id) !== String(project.technician_id))
@@ -884,7 +881,7 @@ export default function ProjectDetails() {
                 <label className="form-label small text-muted mb-1">Admin</label>
                 <select className="form-select form-control-premium" value={editData.coordinator_id} onChange={e => setEditData({ ...editData, coordinator_id: e.target.value })}>
                   <option value="">Select Admin...</option>
-                  {portalUsers.filter(u => u.role === 'Project Coordinator').map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                  {portalUsers.filter(u => u.role === 'Admin').map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                 </select>
               </div>
               <div className="col-md-6">

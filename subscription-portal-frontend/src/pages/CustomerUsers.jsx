@@ -106,8 +106,8 @@ const ActionMenu = ({ row, handleToggleStatus, handleDelete, openEditModal, chec
 
 export default function CustomerUsers() {
   const { checkPermission, user } = useAuth();
-  // Project Coordinators only view subscription users; the Actions column is hidden for them
-  const showActions = user?.role !== 'Project Coordinator';
+  // Admins only view subscription users; the Actions column is hidden for them
+  const showActions = user?.role !== 'Admin';
   const [users, setUsers] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);

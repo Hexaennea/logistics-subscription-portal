@@ -13,11 +13,11 @@ const { logActivity, resolveGstRates, getInvoiceSubscriptionPlans, isAssignedDev
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
 
-// Project Coordinators may only create proforma invoices (when their role has invoices.create);
+// Admins may only create proforma invoices (when their role has invoices.create);
 // every other change to an invoice or proforma is closed to them.
-const isProjectCoordinator = (req) => req.user?.role === 'Project Coordinator';
+const isAdmin = (req) => req.user?.role === 'Admin';
 const blockCoordinator = (req, res, next) => (
-    isProjectCoordinator(req)
+    isAdmin(req)
         ? res.status(403).json({ message: 'Admins are not allowed to perform this action' })
         : next()
 );
@@ -525,7 +525,7 @@ router.post('/', verifyToken, async (req, res) => {
     try {
         const data = req.body;
 
-        if (isProjectCoordinator(req)) {
+        if (isAdmin(req)) {
             if (data.documentType !== 'proforma') {
                 return res.status(403).json({ message: 'Admins can only create proforma invoices' });
             }
@@ -631,7 +631,7 @@ router.post('/', verifyToken, async (req, res) => {
     }
 });
 
-// Removes an invoice's Project Coordinator assignment and archives its installation projects
+// Removes an invoice's Admin assignment and archives its installation projects
 // (is_archived = 1). Nothing is deleted: devices, checklist, files, history and messages stay in place,
 // and archived projects are hidden from the active project screens.
 async function discardCoordinatorWork(invoiceId) {
@@ -664,7 +664,7 @@ router.put('/:id', verifyToken, blockCoordinator, async (req, res) => {
         }
         const invoice = invoiceRows[0];
 
-        // Editing is allowed until the Project Coordinator assigns a technician
+        // Editing is allowed until the Admin assigns a technician
         const [[techCheck]] = await pool.query(
             "SELECT COUNT(*) AS n FROM installation_projects WHERE portal_invoice_id = ? AND technician_id IS NOT NULL AND is_archived = 0",
             [id]
@@ -673,7 +673,7 @@ router.put('/:id', verifyToken, blockCoordinator, async (req, res) => {
             return res.status(400).json({ message: 'This invoice cannot be edited because a technician has already been assigned.' });
         }
 
-        // An assigned Project Coordinator is removed when the invoice is edited; the edited invoice is assigned again
+        // An assigned Admin is removed when the invoice is edited; the edited invoice is assigned again
         const hadCoordinator = !!invoice.assigned_coordinator_id;
         if (invoice.status === 'cancelled') {
             return res.status(400).json({ message: 'Cannot edit a cancelled invoice' });
@@ -750,7 +750,7 @@ router.put('/:id', verifyToken, blockCoordinator, async (req, res) => {
         // Save new line items
         await insertInvoiceItems(id, data.items);
 
-        // Discard the Project Coordinator assignment and the installation work done under it
+        // Discard the Admin assignment and the installation work done under it
         // (projects, technicians, checklists, photos, chat): the edited invoice is assigned again from scratch
         if (hadCoordinator) {
             await discardCoordinatorWork(id);
@@ -1781,10 +1781,10 @@ router.put('/:id/order_confirmation', verifyToken, blockCoordinator, async (req,
     }
 });
 
-// When an invoice's Project Coordinator changes, its installation projects move to the new
+// When an invoice's Admin changes, its installation projects move to the new
 // coordinator (the technician on each project is kept). Each moved project gets a timeline entry.
 // Archived projects (is_archived = 1) are left untouched.
-async function syncProjectCoordinator(invoiceId, newCoordinatorId, changedBy) {
+async function syncAdmin(invoiceId, newCoordinatorId, changedBy) {
     const [projects] = await pool.query(
         "SELECT id, status FROM installation_projects WHERE portal_invoice_id = ? AND is_archived = 0 AND (coordinator_id IS NULL OR coordinator_id <> ?)",
         [invoiceId, newCoordinatorId]
@@ -1806,7 +1806,7 @@ async function syncProjectCoordinator(invoiceId, newCoordinatorId, changedBy) {
     return projects.length;
 }
 
-// ─── ASSIGN PROJECT COORDINATOR ────────────────────────────────────────────────
+// ─── ASSIGN ADMIN ────────────────────────────────────────────────────────────
 router.put('/:id/assign-coordinator', verifyToken, blockCoordinator, async (req, res) => {
     try {
         const { id } = req.params;
@@ -1817,7 +1817,7 @@ router.put('/:id/assign-coordinator', verifyToken, blockCoordinator, async (req,
             [assigned_coordinator_id, estimated_completion_date || null, id]
         );
         if (assigned_coordinator_id) {
-            await syncProjectCoordinator(id, assigned_coordinator_id, req.user?.id);
+            await syncAdmin(id, assigned_coordinator_id, req.user?.id);
         }
 
         // Fetch invoice details for notification
@@ -1915,7 +1915,7 @@ router.put('/:id/assign-roles', verifyToken, blockCoordinator, async (req, res) 
 
             // New coordinator takes over this invoice's installation projects (technicians stay as assigned)
             if (coordinatorChanged) {
-                projectsMoved = await syncProjectCoordinator(id, coordinator_id, req.user?.id);
+                projectsMoved = await syncAdmin(id, coordinator_id, req.user?.id);
             }
 
             const inv = await getInvoiceLabel(id);
@@ -2001,8 +2001,8 @@ async function getPendingAssignments(user) {
         `;
         let params = [];
 
-        // If user is a Project Coordinator, only show their assignments
-        if (user.role === 'Project Coordinator') {
+        // If user is an Admin, only show their assignments
+        if (user.role === 'Admin') {
             query += " AND pi.assigned_coordinator_id = ?";
             params.push(user.id);
         }
@@ -2069,7 +2069,7 @@ router.post('/:id/service-project', verifyToken, async (req, res) => {
             await conn.rollback();
             return res.status(400).json({ message: 'This invoice is no longer active' });
         }
-        if (isProjectCoordinator(req) && invoice.assigned_coordinator_id !== req.user.id) {
+        if (isAdmin(req) && invoice.assigned_coordinator_id !== req.user.id) {
             await conn.rollback();
             return res.status(403).json({ message: 'This invoice is not assigned to you' });
         }
@@ -2199,7 +2199,7 @@ router.put('/:id/coordinator-status', verifyToken, async (req, res) => {
             return res.status(400).json({ message: 'Invalid status' });
         }
         // A coordinator may only update invoices assigned to them
-        if (req.user.role === 'Project Coordinator') {
+        if (req.user.role === 'Admin') {
             const [[inv]] = await pool.query("SELECT assigned_coordinator_id FROM `portal_invoices` WHERE id = ?", [id]);
             if (!inv) return res.status(404).json({ message: 'Invoice not found' });
             if (inv.assigned_coordinator_id !== req.user.id) {
@@ -2521,7 +2521,7 @@ router.get('/', verifyToken, async (req, res) => {
         if (req.user.role === 'Developer') {
             whereConditions.push("pi.assigned_developer_id = ?");
             params.push(req.user.id);
-        } else if (req.user.role === 'Project Coordinator') {
+        } else if (req.user.role === 'Admin') {
             // Documents assigned to them, plus the proformas they created themselves
             whereConditions.push("(pi.assigned_coordinator_id = ? OR pi.created_by = ?)");
             params.push(req.user.id, req.user.id);

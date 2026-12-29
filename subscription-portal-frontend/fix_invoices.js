@@ -105,7 +105,7 @@ const newModals = `      {/* Assign Roles Modal */}
                   <div className="modal-body p-4">
                     {assignData.has_device > 0 && (
                       <div className="mb-4 pb-3 border-bottom border-light-subtle">
-                        <h6 className="fw-bold mb-3 text-primary d-flex align-items-center gap-2">Project Coordinator (For Devices)</h6>
+                        <h6 className="fw-bold mb-3 text-primary d-flex align-items-center gap-2">Admin (For Devices)</h6>
                         <div className="mb-3">
                           <label className="form-label fw-bold d-flex align-items-center gap-2"><User size={16} /> Select Coordinator</label>
                           <select

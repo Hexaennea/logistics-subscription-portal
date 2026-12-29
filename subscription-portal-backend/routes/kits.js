@@ -6,9 +6,9 @@ const { logActivity } = require('../config/helpers');
 
 const router = express.Router();
 
-// Kit create / edit / delete: anyone with devices.create, and Project Coordinators
+// Kit create / edit / delete: anyone with devices.create, and Admins
 const canManageKits = (req, res, next) => (
-    req.user?.role === 'Project Coordinator' ? next() : requirePermission('devices.create')(req, res, next)
+    req.user?.role === 'Admin' ? next() : requirePermission('devices.create')(req, res, next)
 );
 
 // Kits / packages: one invoice line (display_name, e.g. "GPS Tracker") made of several catalog
