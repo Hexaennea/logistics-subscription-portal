@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Offcanvas } from 'react-bootstrap';
 import axios from 'axios';
-import { Check, FileText, Lock, Paperclip, Pencil, Send, X } from 'lucide-react';
+import { Check, FileText, Lock, Paperclip, Pencil, RefreshCw, Send, X } from 'lucide-react';
 import { API_URL } from '../config';
 import { useAuth } from '../App';
-import { buildSteps, errorMessage } from '../pages/technician/jobHelpers';
+import useLiveData, { agoText, deviceStatus } from '../hooks/useLiveData';
+import { buildSteps, errorMessage, RELAY_SKIPPED } from '../pages/technician/jobHelpers';
 import { canChangeTechnician, statusOf, typeOf, TYPES } from '../utils/tickets';
 import { etaError, todayInputMin } from '../utils/validation';
 import { showToast } from '../utils/alerts';
@@ -214,6 +215,43 @@ export function Timeline({ history }) {
             </li>
           ))}
         </ol>
+      )}
+    </Section>
+  );
+}
+
+const tone = (good, text) => <span className={good ? 'rv-good' : 'rv-bad'}>{text}</span>;
+
+// What the fitted device reports now, refreshed every 30 seconds
+export function DeviceHealth({ job }) {
+  const { live, loading, fetching, error, reload } = useLiveData(job.id);
+  const relayStep = job.step_checklist?.steps.find(s => s.key === 'RELAY');
+  const relayTest = !relayStep || relayStep.status !== 'COMPLETED' ? 'Not done' : relayStep.notes === RELAY_SKIPPED ? 'Skipped' : 'Passed';
+  const sims = [...new Set((job.devicesToFit || []).map(d => d.sim_number).filter(Boolean))].join(', ');
+  const status = deviceStatus(live);
+  return (
+    <Section title="Device health" aside={<button type="button" className="btn btn-link btn-sm p-0" onClick={reload} disabled={fetching} aria-label="Reload device health"><RefreshCw size={15} /></button>}>
+      {loading ? <div className="placeholder-glow" role="status" aria-label="Loading device data"><span className="placeholder col-12 mb-2" /><span className="placeholder col-8" /></div> : (
+        <>
+          {error ? <p className="text-danger" role="alert">{error} <button type="button" className="btn btn-link btn-sm p-0 align-baseline" onClick={reload}>Retry</button></p>
+            : !live && <p className="tk-muted">No GPS data for this vehicle yet.</p>}
+          {live?.simulator && <p className="alert alert-warning py-2 px-3 small">Simulated test data, not the real device.</p>}
+          <dl className="tp-details">
+            {live && (
+              <>
+                <Detail label="Device status">{tone(status === 'Active', status)}</Detail>
+                <Detail label="Last packet">{agoText(live.age)}</Detail>
+                <Detail label="Power">{tone(live.external_power, live.external_power ? 'True' : 'False')}</Detail>
+                <Detail label="Ignition">{live.ignition === null ? 'Unknown' : live.ignition ? 'On' : 'Off'}</Detail>
+                <Detail label="Relay">{{ off: 'Normal', on: tone(false, 'Engine cut') }[live.relay_status] || 'Not reported'}</Detail>
+              </>
+            )}
+            {job.step_checklist && <Detail label="Relay test">{relayTest}</Detail>}
+            {live && <Detail label="Fuel sensor">{live.fuel_sensor === 'Error' ? tone(false, 'Error') : live.fuel_sensor}</Detail>}
+            <Detail label="SIM">{sims}</Detail>
+            {live && <Detail label="Location" wide>{live.place || (live.latitude !== null ? `${live.latitude.toFixed(5)}, ${live.longitude.toFixed(5)}` : 'No GPS fix')}</Detail>}
+          </dl>
+        </>
       )}
     </Section>
   );
@@ -462,6 +500,7 @@ function TicketInfo({ job, pickTechnician, refresh, onChanged, onClose }) {
         )}
         {error && <p className="text-danger small mb-0" role="alert">{error}</p>}
 
+        {status === 'closed' && job.truck_number && <DeviceHealth job={job} />}
         <CustomerSection job={job} />
         <InvoiceSection job={job} />
         <Steps job={job} steps={steps} />

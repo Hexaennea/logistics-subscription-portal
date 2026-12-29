@@ -312,7 +312,7 @@ export default function ProjectDetails() {
       if (err.response?.status === 404) navigate('/projects');
       // Moved to another Project Coordinator (e.g. the invoice's coordinator was changed)
       if (err.response?.status === 403) {
-        showAlert(err.response?.data?.error || 'This project is assigned to another Project Coordinator.');
+        showAlert(err.response?.data?.error || 'This project is assigned to another Admin.');
         navigate('/projects');
       }
     } finally {
@@ -881,9 +881,9 @@ export default function ProjectDetails() {
             <h6 className="fw-bold mb-3">Update Assignment Details</h6>
             <div className="row g-3">
               <div className="col-md-6">
-                <label className="form-label small text-muted mb-1">Coordinator</label>
+                <label className="form-label small text-muted mb-1">Admin</label>
                 <select className="form-select form-control-premium" value={editData.coordinator_id} onChange={e => setEditData({ ...editData, coordinator_id: e.target.value })}>
-                  <option value="">Select Coordinator...</option>
+                  <option value="">Select Admin...</option>
                   {portalUsers.filter(u => u.role === 'Project Coordinator').map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                 </select>
               </div>

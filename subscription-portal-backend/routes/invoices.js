@@ -18,7 +18,7 @@ const upload = multer({ storage: multer.memoryStorage() });
 const isProjectCoordinator = (req) => req.user?.role === 'Project Coordinator';
 const blockCoordinator = (req, res, next) => (
     isProjectCoordinator(req)
-        ? res.status(403).json({ message: 'Project Coordinators are not allowed to perform this action' })
+        ? res.status(403).json({ message: 'Admins are not allowed to perform this action' })
         : next()
 );
 
@@ -527,7 +527,7 @@ router.post('/', verifyToken, async (req, res) => {
 
         if (isProjectCoordinator(req)) {
             if (data.documentType !== 'proforma') {
-                return res.status(403).json({ message: 'Project Coordinators can only create proforma invoices' });
+                return res.status(403).json({ message: 'Admins can only create proforma invoices' });
             }
             if (!(await userHasPermission(req.user, 'invoices.create'))) {
                 return res.status(403).json({ message: 'Forbidden: You do not have permission to create proforma invoices' });
@@ -756,7 +756,7 @@ router.put('/:id', verifyToken, blockCoordinator, async (req, res) => {
             await discardCoordinatorWork(id);
             await pool.query(
                 "INSERT INTO `portal_notifications` (id, title, message, type, user_id) VALUES (?, ?, ?, ?, ?)",
-                [uuidv4(), 'Project Assignment Removed', `Invoice ${invoice.invoice_number} was edited, so your assignment as Project Coordinator was removed.`, 'assignment', invoice.assigned_coordinator_id]
+                [uuidv4(), 'Project Assignment Removed', `Invoice ${invoice.invoice_number} was edited, so your assignment as Admin was removed.`, 'assignment', invoice.assigned_coordinator_id]
             );
         }
 
@@ -786,7 +786,7 @@ router.put('/:id', verifyToken, blockCoordinator, async (req, res) => {
         res.status(200).json({
             coordinatorRemoved: hadCoordinator,
             developerRemoved,
-            message: hadCoordinator ? 'Invoice updated. Please assign the Project Coordinator again.' : 'Invoice updated successfully',
+            message: hadCoordinator ? 'Invoice updated. Please assign the Admin again.' : 'Invoice updated successfully',
             invoice: {
                 id: id,
                 invoiceNumber: invoice.invoice_number,
@@ -1797,7 +1797,7 @@ async function syncProjectCoordinator(invoiceId, newCoordinatorId, changedBy) {
         [newCoordinatorId, invoiceId, newCoordinatorId]
     );
     if (changedBy) {
-        const remarks = `Project Coordinator changed to ${coordinator?.name || 'new coordinator'}`;
+        const remarks = `Admin changed to ${coordinator?.name || 'new admin'}`;
         await Promise.all(projects.map(p => pool.query(
             "INSERT INTO installation_history (id, project_id, status, changed_by, remarks) VALUES (?, ?, ?, ?, ?)",
             [uuidv4(), p.id, p.status, changedBy, remarks]
@@ -1825,10 +1825,10 @@ router.put('/:id/assign-coordinator', verifyToken, blockCoordinator, async (req,
         if (inv && assigned_coordinator_id) await notifyNewTicket(id, inv, assigned_coordinator_id);
 
         await logActivity(req.user?.id, req.user?.email, 'invoice_coordinator_assigned', { invoiceId: id, assigned_coordinator_id, estimated_completion_date }, req.ip);
-        res.json({ message: 'Coordinator assigned successfully' });
+        res.json({ message: 'Admin assigned successfully' });
     } catch (error) {
         console.error('Error assigning coordinator:', error);
-        res.status(500).json({ message: 'Failed to assign coordinator' });
+        res.status(500).json({ message: 'Failed to assign admin' });
     }
 });
 
@@ -1925,7 +1925,7 @@ router.put('/:id/assign-roles', verifyToken, blockCoordinator, async (req, res) 
                 if (coordinatorChanged && previousCoordinatorId) {
                     await pool.query(
                         "INSERT INTO `portal_notifications` (id, title, message, type, user_id) VALUES (?, ?, ?, ?, ?)",
-                        [uuidv4(), "Project Reassigned", `Invoice ${inv.invoice_number} for client ${inv.client_name} has been assigned to another Project Coordinator.`, "assignment", previousCoordinatorId]
+                        [uuidv4(), "Project Reassigned", `Invoice ${inv.invoice_number} for client ${inv.client_name} has been assigned to another Admin.`, "assignment", previousCoordinatorId]
                     );
                 }
                 // Not again when the same coordinator is saved again (e.g. only the date changed)
@@ -2144,7 +2144,7 @@ router.post('/:id/service-project', verifyToken, async (req, res) => {
 const requireCoordinator = (req, res, next) => (
     req.user?.role === 'Project Coordinator'
         ? next()
-        : res.status(403).json({ message: 'Only Project Coordinators can create projects' })
+        : res.status(403).json({ message: 'Only Admins can create projects' })
 );
 
 // Customers with a flag for whether they have an active (non-cancelled) tax invoice

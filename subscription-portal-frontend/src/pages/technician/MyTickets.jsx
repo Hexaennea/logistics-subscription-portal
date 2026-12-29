@@ -85,7 +85,7 @@ export default function MyTickets({ technicianId = null, onOpenJob }) {
   };
 
   const rejected = () => {
-    showToast('Job rejected', 'The coordinator gets your reason', 'success');
+    showToast('Job rejected', 'The admin gets your reason', 'success');
     setRejectJob(null);
     load();
   };

@@ -24,7 +24,7 @@ export default function RejectForm({ job, onCancel, onDone, onPage = false }) {
     <div className={`tech-sheet-backdrop ${onPage ? 'on-page' : ''}`}>
       <form className="tech-sheet" onSubmit={submit} role="dialog" aria-label="Reject job">
         <h3>Reject job</h3>
-        <p className="text-muted small">{vehicleName(job)}. The coordinator is told why and gives it to someone else.</p>
+        <p className="text-muted small">{vehicleName(job)}. The admin is told why and gives it to someone else.</p>
         <label htmlFor="reject-reason" className="form-label small fw-semibold">Reason</label>
         <textarea id="reject-reason" className="form-control" rows={3} maxLength={500} autoFocus value={reason} onChange={e => { setReason(e.target.value); setError(''); }} placeholder="e.g. On leave that day, too far from my area" />
         {error && <p role="alert" className="text-danger small mt-2 mb-0">{error}</p>}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { roleLabel } from '../utils/roles';
 import { 
   UserSquare2, 
   Plus, 
@@ -387,7 +388,7 @@ export default function UserManagement() {
           <option value="Sales Executive">Sales Executive</option>
           <option value="Support Team">Support Team</option>
           <option value="Technician">Technician</option>
-          <option value="Project Coordinator">Project Coordinator</option>
+          <option value="Project Coordinator">{roleLabel('Project Coordinator')}</option>
           <option value="Developer">Developer</option>
           <option value="Read Only Viewer">Read Only Viewer</option>
         </select>
@@ -486,7 +487,7 @@ export default function UserManagement() {
                 <option value="Sales Executive">Sales Executive</option>
                 <option value="Support Team">Support Team</option>
                 <option value="Technician">Technician</option>
-                <option value="Project Coordinator">Project Coordinator</option>
+                <option value="Project Coordinator">{roleLabel('Project Coordinator')}</option>
                 <option value="Developer">Developer</option>
                 <option value="Read Only Viewer">Read Only Viewer</option>
               </select>
@@ -595,7 +596,7 @@ export default function UserManagement() {
                       required
                     >
                       {(technicianOnly ? ['Technician'] : INVITABLE_ROLES).map(r => (
-                        <option key={r} value={r}>{r}</option>
+                        <option key={r} value={r}>{roleLabel(r)}</option>
                       ))}
                     </select>
                     {technicianOnly && (

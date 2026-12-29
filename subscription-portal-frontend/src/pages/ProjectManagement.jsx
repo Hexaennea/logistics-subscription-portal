@@ -207,7 +207,7 @@ export default function ProjectManagement({ reviewOnly = false, withOngoing = fa
         : <span className="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill">Needs technician</span>
     },
     {
-      label: 'Coordinator',
+      label: 'Admin',
       width: '13%',
       minWidth: '120px',
       render: project => <span className="text-dark">{project.coordinator_name || 'Unassigned'}</span>
@@ -300,13 +300,15 @@ export default function ProjectManagement({ reviewOnly = false, withOngoing = fa
       </div>
 
       <div className="glass-card rounded-4 border p-4">
+        {/* Nothing to search on an empty review list; stays while a search has no matches */}
+        {!(reviewOnly && !searchTerm && filteredProjects.length === 0) && (
         <div className="d-flex flex-wrap gap-3 mb-4">
           <div className="flex-grow-1 position-relative" style={{ maxWidth: '400px' }}>
             <Search className="position-absolute top-50 translate-middle-y text-muted" size={18} style={{ left: '15px' }} />
             <input
               type="text"
               className="form-control form-control-premium ps-5"
-              placeholder="Search by customer, truck, technician or coordinator..."
+              placeholder="Search by customer, truck, technician or admin..."
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
             />
@@ -322,6 +324,7 @@ export default function ProjectManagement({ reviewOnly = false, withOngoing = fa
             </select>
           )}
         </div>
+        )}
 
         {loadError && projects.length === 0 ? (
           <div className="text-center py-4" role="alert">

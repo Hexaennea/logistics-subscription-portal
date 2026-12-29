@@ -136,7 +136,7 @@ function Overview({ job, reload, onWork, onClose }) {
             <div><dt>Customer</dt><dd>{job.customer_name}</dd></div>
             <div><dt>Due date</dt><dd>{formatDate(job.eta)}</dd></div>
             <div><dt>Priority</dt><dd>{job.priority}</dd></div>
-            <div><dt>Coordinator</dt><dd>{job.coordinator_name || '—'}</dd></div>
+            <div><dt>Admin</dt><dd>{job.coordinator_name || '—'}</dd></div>
             {job.customer_phone && <div className="full"><dt>Phone</dt><dd><a href={`tel:${job.customer_phone}`}>{job.customer_phone}</a></dd></div>}
             {job.customer_address && <div className="full"><dt>Address</dt><dd>{job.customer_address}</dd></div>}
             {devices.length > 0 && <div><dt>Device</dt><dd>{numbers(devices.filter(d => !['sim', 'controller'].includes(d.device_type)).map(d => d.device_name)) || '—'}</dd></div>}
@@ -150,7 +150,7 @@ function Overview({ job, reload, onWork, onClose }) {
 
         {status === 'Cancelled' && <section className="tech-note"><strong>This job is cancelled</strong><p>There is nothing more to do here.</p></section>}
         {status === 'Assigned' && (
-          <section className="tech-note"><strong>New job for you</strong><p>Accept it to start the installation, or reject it with a reason so the coordinator can give it to someone else.</p></section>
+          <section className="tech-note"><strong>New job for you</strong><p>Accept it to start the installation, or reject it with a reason so the admin can give it to someone else.</p></section>
         )}
         {status === 'Changes Requested' && <ReworkNote job={job} steps={steps} />}
 
@@ -305,7 +305,7 @@ function StepScreen({ job, step, number, total, reload, onBack, onNext }) {
             </dl>
           </section>
         )}
-        {noSim && <div className="tech-note danger"><strong>No SIM given yet</strong><p>Ask the coordinator to add a SIM to this job.</p></div>}
+        {noSim && <div className="tech-note danger"><strong>No SIM given yet</strong><p>Ask the admin to add a SIM to this job.</p></div>}
 
         {step.isFuel ? (
           <section className="tech-card tech-card-body">

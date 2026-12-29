@@ -120,7 +120,7 @@ const jobAccess = ({ manage = false } = {}) => async (req, res, next) => {
         const job = await findJob(pool, req.params.id);
         if (!job) return res.status(404).json({ error: 'Project not found', message: 'Project not found' });
         if ((!manage && isAssignedTo(req.user, job)) || await canManage(req.user, job)) return next();
-        const message = req.user.role === 'Project Coordinator' ? 'This project is assigned to another Project Coordinator.'
+        const message = req.user.role === 'Project Coordinator' ? 'This project is assigned to another Admin.'
             : manage ? 'You can\'t change this job' : 'This job is given to another technician';
         res.status(403).json({ error: message, message });
     } catch (err) {
@@ -279,7 +279,7 @@ router.get('/:id', verifyToken, jobAccess(), async (req, res) => {
 
         // A Project Coordinator only opens projects they currently coordinate (not ones moved to another coordinator)
         if (req.user.role === 'Project Coordinator' && String(project.coordinator_id) !== String(req.user.id)) {
-            return res.status(403).json({ error: 'This project is assigned to another Project Coordinator.' });
+            return res.status(403).json({ error: 'This project is assigned to another Admin.' });
         }
 
         // Fetch related data (independent queries, run in parallel)

@@ -244,7 +244,7 @@ export default function CustomerDashboard() {
     <div className="row g-3">
       <div className="col-12 col-xl-60">
         <h6 className="fw-bold mb-2">Invoices & Payments</h6>
-        {renderRecords(['Number', 'Type', 'Status', 'Amount', 'Paid', 'Balance', 'Coordinator', 'Payment'], s.invoices, i => i.id, i => {
+        {renderRecords(['Number', 'Type', 'Status', 'Amount', 'Paid', 'Balance', 'Admin', 'Payment'], s.invoices, i => i.id, i => {
           const isOpenInvoice = i.document_type === 'invoice' && i.status !== 'cancelled';
           const balance = isOpenInvoice ? Math.max(0, i.total_amount - i.paid_amount) : 0;
           return [

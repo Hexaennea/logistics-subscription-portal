@@ -491,7 +491,7 @@ export default function Devices() {
       'S.No': index + 1,
       'Invoice Number': a.invoice_number || '—',
       'Customer / Client Name': a.company_name || a.client_name || '—',
-      'Assigned Coordinator': a.assigned_coordinator_name || 'Unassigned',
+      'Assigned Admin': a.assigned_coordinator_name || 'Unassigned',
       'Pending Devices to Assign': a.pendingCount || 0,
       'Total Devices Invoiced': a.total_devices || 0,
       'Already Assigned': a.assigned_devices || 0,
@@ -750,7 +750,7 @@ export default function Devices() {
             <th style={{ width: '120px' }}>Status</th>
             <th>Invoice #</th>
             <th>Customer / Client</th>
-            <th>Coordinator</th>
+            <th>Admin</th>
             <th className="text-center">Devices Needed</th>
             <th>Order Date</th>
             <th>ETA</th>

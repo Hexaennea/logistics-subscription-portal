@@ -398,7 +398,7 @@ router.put('/roles/permissions', verifyToken, requirePermission('users.invite'),
 
         await logActivity(req.user.id, req.user.email, 'role_permissions_updated', { role, permissions }, req.ip);
 
-        res.json({ message: `Permissions for role ${role} updated successfully` });
+        res.json({ message: `Permissions for role ${role === 'Project Coordinator' ? 'Admin' : role} updated successfully` });
     } catch (err) {
         console.error("Update permissions error:", err.message);
         res.status(500).json({ message: 'Internal server error updating role permissions' });
