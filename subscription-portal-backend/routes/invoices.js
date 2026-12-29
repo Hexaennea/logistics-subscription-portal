@@ -18,7 +18,7 @@ const upload = multer({ storage: multer.memoryStorage() });
 const isProjectCoordinator = (req) => req.user?.role === 'Project Coordinator';
 const blockCoordinator = (req, res, next) => (
     isProjectCoordinator(req)
-        ? res.status(403).json({ message: 'Project Coordinators are not allowed to perform this action' })
+        ? res.status(403).json({ message: 'Admins are not allowed to perform this action' })
         : next()
 );
 
@@ -361,6 +361,20 @@ async function getInvoiceLabel(id) {
     return rows[0] || null;
 }
 
+// Tells a coordinator about an invoice given to them. A click opens it on their Tickets page.
+async function notifyNewTicket(invoiceId, inv, coordinatorId) {
+    const row = {
+        id: uuidv4(), title: 'New Ticket', type: 'assignment', user_id: coordinatorId,
+        message: `Invoice ${inv.invoice_number} for ${inv.client_name} is assigned to you. Open it in Tickets.`
+    };
+    try {
+        await pool.query("INSERT INTO `portal_notifications` SET ?", [{ ...row, link: `/projects?invoice=${invoiceId}` }]);
+    } catch (err) {
+        if (err.code !== 'ER_BAD_FIELD_ERROR') throw err; // a database without the link column yet
+        await pool.query("INSERT INTO `portal_notifications` SET ?", [row]);
+    }
+}
+
 // Saves invoice line items in the shape the invoice form sends them.
 // A kit line has kitKey; its parts have parentKey = that kitKey and are saved with
 // parent_item_id = the kit line's row id.
@@ -513,7 +527,7 @@ router.post('/', verifyToken, async (req, res) => {
 
         if (isProjectCoordinator(req)) {
             if (data.documentType !== 'proforma') {
-                return res.status(403).json({ message: 'Project Coordinators can only create proforma invoices' });
+                return res.status(403).json({ message: 'Admins can only create proforma invoices' });
             }
             if (!(await userHasPermission(req.user, 'invoices.create'))) {
                 return res.status(403).json({ message: 'Forbidden: You do not have permission to create proforma invoices' });
@@ -742,7 +756,7 @@ router.put('/:id', verifyToken, blockCoordinator, async (req, res) => {
             await discardCoordinatorWork(id);
             await pool.query(
                 "INSERT INTO `portal_notifications` (id, title, message, type, user_id) VALUES (?, ?, ?, ?, ?)",
-                [uuidv4(), 'Project Assignment Removed', `Invoice ${invoice.invoice_number} was edited, so your assignment as Project Coordinator was removed.`, 'assignment', invoice.assigned_coordinator_id]
+                [uuidv4(), 'Project Assignment Removed', `Invoice ${invoice.invoice_number} was edited, so your assignment as Admin was removed.`, 'assignment', invoice.assigned_coordinator_id]
             );
         }
 
@@ -772,7 +786,7 @@ router.put('/:id', verifyToken, blockCoordinator, async (req, res) => {
         res.status(200).json({
             coordinatorRemoved: hadCoordinator,
             developerRemoved,
-            message: hadCoordinator ? 'Invoice updated. Please assign the Project Coordinator again.' : 'Invoice updated successfully',
+            message: hadCoordinator ? 'Invoice updated. Please assign the Admin again.' : 'Invoice updated successfully',
             invoice: {
                 id: id,
                 invoiceNumber: invoice.invoice_number,
@@ -1783,7 +1797,7 @@ async function syncProjectCoordinator(invoiceId, newCoordinatorId, changedBy) {
         [newCoordinatorId, invoiceId, newCoordinatorId]
     );
     if (changedBy) {
-        const remarks = `Project Coordinator changed to ${coordinator?.name || 'new coordinator'}`;
+        const remarks = `Admin changed to ${coordinator?.name || 'new admin'}`;
         await Promise.all(projects.map(p => pool.query(
             "INSERT INTO installation_history (id, project_id, status, changed_by, remarks) VALUES (?, ?, ?, ?, ?)",
             [uuidv4(), p.id, p.status, changedBy, remarks]
@@ -1808,25 +1822,13 @@ router.put('/:id/assign-coordinator', verifyToken, blockCoordinator, async (req,
 
         // Fetch invoice details for notification
         const inv = await getInvoiceLabel(id);
-        if (inv) {
-            const { v4: uuidv4 } = require('uuid');
-            await pool.query(
-                "INSERT INTO `portal_notifications` (id, title, message, type, user_id) VALUES (?, ?, ?, ?, ?)",
-                [
-                    uuidv4(),
-                    "New Project Assignment",
-                    `You have been assigned to project/invoice ${inv.invoice_number} for client ${inv.client_name}. Please register devices.`,
-                    "assignment", 
-                    assigned_coordinator_id
-                ]
-            );
-        }
+        if (inv && assigned_coordinator_id) await notifyNewTicket(id, inv, assigned_coordinator_id);
 
         await logActivity(req.user?.id, req.user?.email, 'invoice_coordinator_assigned', { invoiceId: id, assigned_coordinator_id, estimated_completion_date }, req.ip);
-        res.json({ message: 'Coordinator assigned successfully' });
+        res.json({ message: 'Admin assigned successfully' });
     } catch (error) {
         console.error('Error assigning coordinator:', error);
-        res.status(500).json({ message: 'Failed to assign coordinator' });
+        res.status(500).json({ message: 'Failed to assign admin' });
     }
 });
 
@@ -1923,15 +1925,11 @@ router.put('/:id/assign-roles', verifyToken, blockCoordinator, async (req, res) 
                 if (coordinatorChanged && previousCoordinatorId) {
                     await pool.query(
                         "INSERT INTO `portal_notifications` (id, title, message, type, user_id) VALUES (?, ?, ?, ?, ?)",
-                        [uuidv4(), "Project Reassigned", `Invoice ${inv.invoice_number} for client ${inv.client_name} has been assigned to another Project Coordinator.`, "assignment", previousCoordinatorId]
+                        [uuidv4(), "Project Reassigned", `Invoice ${inv.invoice_number} for client ${inv.client_name} has been assigned to another Admin.`, "assignment", previousCoordinatorId]
                     );
                 }
-                if (coordinator_id) {
-                    await pool.query(
-                        "INSERT INTO `portal_notifications` (id, title, message, type, user_id) VALUES (?, ?, ?, ?, ?)",
-                        [uuidv4(), "New Project Assignment", `You have been assigned to project/invoice ${inv.invoice_number} for client ${inv.client_name}. Please register devices.`, "assignment", coordinator_id]
-                    );
-                }
+                // Not again when the same coordinator is saved again (e.g. only the date changed)
+                if (coordinatorChanged) await notifyNewTicket(id, inv, coordinator_id);
                 if (developer_id) {
                     await pool.query(
                         "INSERT INTO `portal_notifications` (id, title, message, type, user_id) VALUES (?, ?, ?, ?, ?)",
@@ -1960,8 +1958,8 @@ const PENDING_SIM_LINE = `(
     LOWER(COALESCE(d.name, pii.description)) LIKE '%sim%'
 )`;
 
-router.get('/pending-assignments', verifyToken, async (req, res) => {
-    try {
+// Invoices with devices or service work that has no ticket yet (a coordinator: only their own)
+async function getPendingAssignments(user) {
         let query = `
             SELECT 
                 pi.id, pi.invoice_number, pi.customer_id, ${CUSTOMER_NAME_COLUMNS},
@@ -2004,9 +2002,9 @@ router.get('/pending-assignments', verifyToken, async (req, res) => {
         let params = [];
 
         // If user is a Project Coordinator, only show their assignments
-        if (req.user.role === 'Project Coordinator') {
+        if (user.role === 'Project Coordinator') {
             query += " AND pi.assigned_coordinator_id = ?";
-            params.push(req.user.id);
+            params.push(user.id);
         }
 
         query += " ORDER BY pi.assignment_date DESC, pi.created_at DESC";
@@ -2025,7 +2023,12 @@ router.get('/pending-assignments', verifyToken, async (req, res) => {
             return devicesPending || servicePending;
         });
 
-        res.json(rows);
+        return rows;
+}
+
+router.get('/pending-assignments', verifyToken, async (req, res) => {
+    try {
+        res.json(await getPendingAssignments(req.user));
     } catch (error) {
         console.error('Error fetching pending assignments:', error);
         res.status(500).json({ message: 'Failed to fetch pending assignments' });
@@ -2137,169 +2140,6 @@ router.post('/:id/service-project', verifyToken, async (req, res) => {
     }
 });
 
-// ─── PROJECT COORDINATOR: CREATE PROJECT (as a confirmed, assigned proforma) ──
-const requireCoordinator = (req, res, next) => (
-    req.user?.role === 'Project Coordinator'
-        ? next()
-        : res.status(403).json({ message: 'Only Project Coordinators can create projects' })
-);
-
-// Customers with a flag for whether they have an active (non-cancelled) tax invoice
-router.get('/coordinator-project/customers', verifyToken, requireCoordinator, async (req, res) => {
-    try {
-        const [customers] = await pool.query(`
-            SELECT c.id, c.Name AS name,
-                EXISTS (
-                    SELECT 1 FROM \`portal_invoices\` pi
-                    WHERE pi.customer_id = c.id AND COALESCE(pi.document_type, 'invoice') = 'invoice' AND pi.status != 'cancelled'
-                ) AS has_active_invoice
-            FROM \`hexaennea_logistics_customers\` c
-            ORDER BY c.Name
-        `);
-        res.json(customers);
-    } catch (error) {
-        console.error('Error fetching coordinator project customers:', error);
-        res.status(500).json({ message: 'Failed to load customers' });
-    }
-});
-
-router.post('/coordinator-project', verifyToken, requireCoordinator, async (req, res) => {
-    const { customer_id, eta, items } = req.body;
-    // GST entered on the Create Project form; left blank it is 0% (same as the invoice form)
-    const cgstPct = Number(req.body.cgst_percentage || 0);
-    const sgstPct = Number(req.body.sgst_percentage || 0);
-    if ([cgstPct, sgstPct].some(p => !(p >= 0 && p <= 100))) {
-        return res.status(400).json({ message: 'CGST and SGST must be between 0 and 100' });
-    }
-
-    if (!customer_id) return res.status(400).json({ message: 'Customer is required' });
-    if (!eta || isNaN(new Date(eta).getTime())) return res.status(400).json({ message: 'Valid estimated date and time is required' });
-    if (!Array.isArray(items) || items.length === 0) return res.status(400).json({ message: 'Add at least one device' });
-    const isKitItem = (i) => String(i.type || '').toLowerCase() === 'kit';
-    if (items.some(i => (isKitItem(i) ? !i.kit_id : !i.device_id) || !Number.isInteger(Number(i.quantity)) || Number(i.quantity) <= 0
-        || !(Number(i.unit_price || 0) >= 0) || !(Number(i.discount_value || 0) >= 0))) {
-        return res.status(400).json({ message: 'Each device needs a valid quantity, rate and discount' });
-    }
-
-    let lockAcquired = false;
-    const conn = await pool.getConnection();
-    try {
-        const deviceIds = [...new Set(items.filter(i => !isKitItem(i)).map(i => i.device_id))];
-        const kitIds = [...new Set(items.filter(isKitItem).map(i => String(i.kit_id)))];
-        const [[customerRows], [deviceRows], kits] = await Promise.all([
-            pool.query("SELECT Name, Company_short_name FROM `hexaennea_logistics_customers` WHERE id = ?", [customer_id]),
-            deviceIds.length ? pool.query("SELECT id, name FROM `devices` WHERE id IN (?)", [deviceIds]) : Promise.resolve([[]]),
-            Promise.all(kitIds.map(id => loadKits({ id, activeOnly: true }).then(rows => rows[0] || null)))
-        ]);
-        if (customerRows.length === 0) return res.status(404).json({ message: 'Customer not found' });
-        const deviceNames = new Map(deviceRows.map(d => [String(d.id), d.name]));
-        if (items.some(i => !isKitItem(i) && !deviceNames.has(String(i.device_id)))) {
-            return res.status(400).json({ message: 'One or more selected devices no longer exist' });
-        }
-        const kitsById = new Map(kits.filter(Boolean).map(k => [String(k.id), k]));
-        if (items.some(i => isKitItem(i) && !(kitsById.get(String(i.kit_id))?.items || []).length)) {
-            return res.status(400).json({ message: 'One or more selected kits are inactive, removed or have no items' });
-        }
-
-        // Line items in the same shape the invoice form sends, with totals worked out here.
-        // A kit is one priced line (its invoice name) followed by its items at price 0, as the invoice form saves it.
-        const lines = items.flatMap((item, index) => {
-            const quantity = Number(item.quantity);
-            const rate = Number(item.unit_price || 0);
-            const gross = quantity * rate;
-            const discountType = item.discount_type === 'amount' ? 'amount' : 'percentage';
-            const discountValue = Number(item.discount_value || 0);
-            const discountAmount = Math.min(gross, discountType === 'amount' ? discountValue : gross * Math.min(discountValue, 100) / 100);
-            const priced = {
-                quantity, unitPrice: rate, catalogPrice: rate, unit: item.unit || 'Piece', hsn_sac: item.hsn_sac || null,
-                validityPeriod: item.validity_period || null, discountType, discountValue, discountAmount,
-                discountPercentage: gross > 0 ? (discountAmount / gross) * 100 : 0, netAmount: gross - discountAmount, gross
-            };
-            if (!isKitItem(item)) {
-                return [{ ...priced, type: item.type || 'Device', name: deviceNames.get(String(item.device_id)), device_id: item.device_id }];
-            }
-            const kit = kitsById.get(String(item.kit_id));
-            const kitKey = `kit-${index}`;
-            const parts = kit.items.map(part => ({
-                type: kitPartLineType(part.type), name: part.name, device_id: part.device_id,
-                quantity: quantity * (Number(part.quantity) || 1), unit: part.unit || 'Piece', hsn_sac: part.hsn_code || null,
-                unitPrice: 0, catalogPrice: 0, discountType: 'percentage', discountValue: 0, discountAmount: 0,
-                discountPercentage: 0, netAmount: 0, gross: 0, showDiscountOnPdf: false,
-                // Same validity as the kit, so device registration can work out each item's expiry
-                validityPeriod: item.validity_period || null,
-                kit_id: kit.id, parentKey: kitKey
-            }));
-            return [{
-                ...priced, type: 'Kit', name: kit.display_name, device_id: null,
-                hsn_sac: item.hsn_sac || kit.hsn_code || parts.find(p => p.hsn_sac)?.hsn_sac || null,
-                kit_id: kit.id, kitKey, showSplitOnPdf: false
-            }, ...parts];
-        });
-        const grossSubtotal = lines.reduce((sum, l) => sum + l.gross, 0);
-        const itemDiscounts = lines.reduce((sum, l) => sum + l.discountAmount, 0);
-        // CGST/SGST rounded per amount, as the invoice form does
-        const taxable = grossSubtotal - itemDiscounts;
-        const cgstAmount = Math.round(taxable * cgstPct) / 100;
-        const sgstAmount = Math.round(taxable * sgstPct) / 100;
-        const grandTotal = Math.round((taxable + cgstAmount + sgstAmount) * 100) / 100;
-
-        const shortages = await findStockShortages(lines);
-        if (shortages.length > 0) {
-            return res.status(400).json({ message: stockShortageMessage(shortages), shortages });
-        }
-
-        lockAcquired = await acquireInvoiceNumberLock();
-        if (!lockAcquired) return res.status(409).json({ message: 'System is currently generating another invoice. Please try again in a moment.' });
-
-        await conn.beginTransaction();
-        const proformaId = uuidv4();
-        const proformaNumber = await getNextInvoiceNumber('proforma', conn);
-        const { Name, Company_short_name } = customerRows[0];
-
-        await conn.query(`
-            INSERT INTO \`portal_invoices\` (
-                id, invoice_number, customer_id, client_name, company_name, total_amount, status, document_type,
-                invoice_discount_type, invoice_discount_value, invoice_discount_amount, item_discounts_total, gross_subtotal,
-                cgst_percentage, sgst_percentage,
-                order_confirmation, assigned_coordinator_id, assignment_date, estimated_completion_date
-            ) VALUES (?, ?, ?, ?, ?, ?, 'accepted', 'proforma', 'none', 0, 0, ?, ?, ?, ?, 1, ?, CURRENT_TIMESTAMP, ?)
-        `, [proformaId, proformaNumber, customer_id, Name || Company_short_name || null, Company_short_name || Name || null,
-            grandTotal, itemDiscounts, grossSubtotal, cgstPct, sgstPct, req.user.id, eta]);
-
-        await insertInvoiceItems(proformaId, lines, conn);
-
-        // Order is confirmed, so book the quota (same-named lines summed into one entitlement)
-        const entitlementLines = Object.values(lines.reduce((acc, l) => {
-            const key = `${l.name}|${l.unit}`;
-            acc[key] = acc[key] ? { ...acc[key], quantity: acc[key].quantity + l.quantity } : { ...l };
-            return acc;
-        }, {}));
-        await syncEntitlementsFromInvoice(proformaId, customer_id, entitlementLines, conn);
-
-        await conn.commit();
-        await releaseInvoiceNumberLock();
-        lockAcquired = false;
-
-        try {
-            await regenerateSingleInvoicePDF(proformaId);
-        } catch (pdfErr) {
-            console.error('PDF generation for coordinator project failed:', pdfErr);
-        }
-
-        await logActivity(req.user.id, req.user.email, 'coordinator_project_created', {
-            invoiceId: proformaId, invoiceNumber: proformaNumber, customerId: customer_id, devices: lines.length, eta
-        }, req.ip);
-
-        res.status(201).json({ message: `Project created as proforma ${proformaNumber}`, id: proformaId, invoice_number: proformaNumber });
-    } catch (error) {
-        await conn.rollback().catch(() => { });
-        console.error('Error creating coordinator project:', error);
-        res.status(500).json({ message: 'Failed to create project' });
-    } finally {
-        conn.release();
-        if (lockAcquired) await releaseInvoiceNumberLock();
-    }
-});
 // ─── GET DEVELOPER ASSIGNMENTS ────────────────────────────────────────────────
 router.get('/developer-assignments', verifyToken, async (req, res) => {
     try {
@@ -2774,4 +2614,10 @@ router.delete('/:id', verifyToken, blockCoordinator, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.getPendingAssignments = getPendingAssignments; // the Tickets count in the sidebar
 module.exports.regenerateSingleInvoicePDF = regenerateSingleInvoicePDF;
+// Used by routes/invoiceRequests.js to save an approved request as an invoice
+Object.assign(module.exports, {
+    acquireInvoiceNumberLock, releaseInvoiceNumberLock, getNextInvoiceNumber, insertInvoiceItems,
+    findStockShortages, stockShortageMessage, kitPartLineType, toSqlDateTime
+});

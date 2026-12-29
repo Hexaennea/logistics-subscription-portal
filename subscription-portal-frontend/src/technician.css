@@ -9,11 +9,37 @@
 .navbar-logo { height: 34px; min-width: 0; }
 .tech-shell .navbar-icon-btn { border: 0; background: none; color: #fff; }
 .navbar-call { display: flex; align-items: center; gap: 0.5rem; height: 40px; padding: 0 0.9rem; border: 1px solid rgba(234, 88, 12, 0.4); border-radius: 12px; background: rgba(234, 88, 12, 0.12); font-size: 0.875rem; font-weight: 500; white-space: nowrap; color: #f97316; text-decoration: none; } .navbar-call:hover { background: rgba(234, 88, 12, 0.22); color: #f97316; }
+.navbar-online { display: flex; flex-shrink: 0; align-items: center; gap: 0.5rem; height: 40px; padding: 0 0.625rem; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 12px; background: rgba(255, 255, 255, 0.05); font-size: 0.75rem; font-weight: 500; color: #d4d4d4; cursor: pointer; } .navbar-online.is-online { border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.1); color: #6ee7b7; }
+.navbar-online-dot { width: 8px; height: 8px; border-radius: 50%; background: #737373; } .is-online .navbar-online-dot { background: #34d399; }
+/* The switch of App_Sub: 32 x 18 px, a white knob on grey, green when online */
+.navbar-online .form-switch { min-height: 0; margin: 0; padding: 0; line-height: 1; }
+.navbar-online .form-switch .form-check-input { display: block; float: none; width: 32px; height: 18.4px; margin: 0; border: 1px solid transparent !important; border-radius: 999px; background: rgba(255, 255, 255, 0.2) radial-gradient(circle closest-side, #fff 96%, transparent) left center / 16px 16px no-repeat !important; box-shadow: none; cursor: pointer; transition: background-position 0.15s ease-in-out, background-color 0.15s ease-in-out; }
+.navbar-online .form-switch .form-check-input:checked { background-color: #10b981 !important; background-position: right center !important; } .navbar-online .form-switch .form-check-input:focus-visible { box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.5); }
+/* "You're online": one line under the top bar, as wide as its text */
+.navbar-note-area { position: absolute; top: calc(100% + 10px); right: 1rem; left: 1rem; display: flex; justify-content: center; pointer-events: none; }
+.navbar-note { display: inline-flex; align-items: center; gap: 0.5rem; max-width: 100%; padding: 0.5rem 0.9rem; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 999px; background: #171717; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); font-size: 0.8125rem; font-weight: 500; line-height: 1.3; color: #fff; animation: navbar-note-in 0.18s ease-out; }
+.navbar-note::before { content: ''; flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: #a3a3a3; } .navbar-note.is-online::before { background: #34d399; } .navbar-note.is-error::before { background: #f87171; }
+@keyframes navbar-note-in { from { opacity: 0; transform: translateY(-6px); } } @media (prefers-reduced-motion: reduce) { .navbar-note { animation: none; } }
+/* "Call us" with jobs from more than one admin: pick who to call */
+.navbar-call-wrap { position: relative; } .navbar-call-menu svg, .tech-call svg { flex-shrink: 0; }
+.navbar-call-menu { position: absolute; top: calc(100% + 10px); right: 0; z-index: 1040; width: min(260px, calc(100vw - 2rem)); padding: 0.5rem; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-secondary); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); color: var(--text-primary); }
+.navbar-call-menu p { margin: 0; padding: 0.35rem 0.6rem; font-size: 0.8125rem; color: var(--text-secondary); }
+.navbar-call-menu > a, .navbar-call-menu > div { display: flex; align-items: center; gap: 0.65rem; min-height: 48px; padding: 0.4rem 0.6rem; border-radius: 8px; color: inherit; text-decoration: none; } .navbar-call-menu > a:hover { background: var(--primary-light); } .navbar-call-menu > a svg { color: var(--primary); } .navbar-call-menu > div { opacity: 0.6; }
+.navbar-call-menu a span, .navbar-call-menu div span { display: block !important; min-width: 0; } .navbar-call-menu strong, .navbar-call-menu small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .navbar-call-menu strong { font-size: 0.875rem; font-weight: 600; } .navbar-call-menu small { font-size: 0.75rem; color: var(--text-secondary); }
+@media (max-width: 460px) { .navbar-call { padding: 0 0.7rem; } .navbar-call span { display: none; } } .navbar-call, .navbar-call svg { flex-shrink: 0; }
+@media (max-width: 380px) { .navbar-logo { height: 27px; } .tech-shell .navbar-container { padding: 0 0.75rem; } }
 .tech-tabs { position: fixed; bottom: 0; left: 50%; z-index: 1030; display: flex; width: 100%; max-width: var(--tech-width); padding-bottom: env(safe-area-inset-bottom); transform: translateX(-50%); background: var(--bg-secondary); border-top: 1px solid var(--border-color); }
 .tech-tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 64px; font-size: 0.75rem; font-weight: 500; color: var(--text-tertiary); text-decoration: none; }
 .tech-tab-icon { display: grid; place-items: center; width: 48px; height: 28px; border-radius: 14px; }
 .tech-tab.active { color: var(--primary); }
 .tech-tab.active .tech-tab-icon { background: var(--primary-light); }
+
+/* The Technician Board: the same column inside the portal page */
+.tech-board { max-width: 448px; margin: 1.25rem auto 2rem; padding: 1.1rem 1rem; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-secondary); color: var(--text-primary); } .tech-board .tech-heading { font-size: 1rem !important; }
+.tech-people { padding: 1.25rem 0 2rem; } .tech-people > .position-relative { max-width: 420px; }
+.tech-people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 0.75rem; } .tech-people-grid .tech-card { display: flex; flex-direction: column; margin: 0; } .tech-people-grid .tech-job-open { margin-top: auto; }
+.tech-person { display: flex; align-items: flex-start; gap: 0.75rem; } .tech-person :is(h2, h3) { margin: 0; font-size: 1rem !important; font-weight: 600; } .tech-person small { color: var(--text-tertiary); } .tech-person .tech-avatar { width: 44px; height: 44px; font-size: 1.1rem; } .tech-person .tech-status { flex-shrink: 0; }
+.tech-stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin: 0.9rem 0 0; } .tech-stages > div { display: flex; flex-direction: column; padding: 0.45rem 0.25rem; border-radius: 8px; background: var(--bg-tertiary); text-align: center; } .tech-stages dd { margin: 0; font-size: 1.05rem; font-weight: 700; } .tech-stages dt { font-size: 0.72rem; font-weight: 400; color: var(--text-tertiary); } .tech-stages .none dd { font-weight: 400; color: var(--text-tertiary); }
 
 /* Cards and lists */
 .tech-card { display: block; width: 100%; margin-bottom: 0.75rem; overflow: hidden; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; box-shadow: var(--card-shadow); color: var(--text-primary); text-decoration: none; }
@@ -59,7 +85,8 @@
 .tech-new-head small { display: block; }
 .tech-round { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--bg-tertiary); color: var(--text-tertiary); }
 .has-jobs .tech-round { background: var(--primary); color: #fff; }
-.tech-new-card { display: flex; align-items: center; gap: 0.5rem; margin: 0 0.75rem 0.5rem; padding: 0.75rem; border: 1px solid rgba(234, 88, 12, 0.25); border-radius: 12px; background: var(--bg-secondary); }
+.tech-new-card { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0.75rem 0.5rem; padding: 0.75rem; border: 1px solid rgba(234, 88, 12, 0.25); border-radius: 12px; background: var(--bg-secondary); }
+.tech-new-actions { display: flex; gap: 0.5rem; flex-basis: 100%; margin-top: 0.25rem; } .tech-new-actions .btn { flex: 1; }
 .tech-new-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.75rem; padding: 0; border: 0; background: none; color: var(--text-primary); text-align: left; }
 .tech-age { display: grid; place-items: center; flex-shrink: 0; width: 46px; height: 46px; border: 3px solid; border-radius: 50%; font-size: 0.75rem; font-weight: 700; }
 .tech-age.fresh { color: #059669; } .tech-age.waiting { color: #d97706; } .tech-age.late { color: #dc2626; }
@@ -76,6 +103,7 @@
 .tech-footer .btn { flex: 1; font-size: 0.95rem; } .tech-footer .btn.main { flex: 2; }
 .tech-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin: 0; font-size: 0.875rem; }
 .tech-facts .full { grid-column: 1 / -1; } .tech-facts dt { font-weight: 400; color: var(--text-tertiary); } .tech-facts dd { margin: 0; overflow-wrap: anywhere; }
+.tech-simulator { border: 1px dashed var(--primary); } .tech-simulator h3 { display: flex; align-items: center; gap: 0.4rem; } .tech-simulator p { margin-bottom: 0.5rem; } .tech-simulator-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.35rem 0; font-size: 0.875rem; } .tech-simulator-row .btn { min-width: 76px; }
 .tech-note { margin-bottom: 0.75rem; padding: 0.9rem 1rem; border: 1px solid rgba(234, 88, 12, 0.25); border-radius: 12px; background: rgba(234, 88, 12, 0.06); font-size: 0.85rem; }
 .tech-note p { margin: 0.25rem 0 0; } .tech-note.danger { border-color: rgba(220, 38, 38, 0.3); background: rgba(220, 38, 38, 0.06); } .tech-note.danger strong { color: var(--danger); }
 .tech-note.success { border-color: rgba(5, 150, 105, 0.3); background: rgba(5, 150, 105, 0.08); } .tech-note.success strong { color: #059669; }
@@ -100,6 +128,7 @@
 .tech-review small { display: block; color: var(--text-tertiary); }
 .tech-done { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1.5rem; text-align: center; } .tech-done > span { display: grid; place-items: center; width: 112px; height: 112px; margin-bottom: 1.75rem; border-radius: 50%; background: #059669; color: #fff; box-shadow: 0 0 0 12px rgba(5, 150, 105, 0.15); } .tech-done h2 { font-size: 1.5rem; }
 .tech-sheet-backdrop { position: absolute; inset: 0; z-index: 2; display: flex; align-items: flex-end; background: rgba(0, 0, 0, 0.5); } .tech-sheet { width: 100%; padding: 1.25rem; border-radius: 16px 16px 0 0; background: var(--bg-secondary); } .tech-sheet h3 { font-size: 1.1rem; }
+.tech-sheet-backdrop.on-page { position: fixed; z-index: 1060; justify-content: center; } .on-page .tech-sheet { max-width: 448px; }
 .tech-spin { animation: tech-spin 0.9s linear infinite; } @keyframes tech-spin { to { transform: rotate(360deg); } }
 :is(.tech-shell, .tech-job-screen) :is(button, a, label):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 

@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
+import { roleLabel } from '../utils/roles';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
   Sun,
   Moon,
   Menu,
-  Phone,
   Info,
   X,
   CheckCircle2,
@@ -16,8 +16,9 @@ import {
 import { useAuth, useTheme } from '../App';
 import axios from 'axios';
 import { API_URL } from '../config';
-import { SUPPORT_PHONE } from '../utils/support';
 import { getPageTitle } from '../navigation';
+import OnlineSwitch from './OnlineSwitch';
+import CallAdmin from './CallAdmin';
 
 // Icon and colour tone of a notification, by its type
 const NOTIFICATION_STYLES = {
@@ -38,12 +39,20 @@ function formatNotificationTime(value) {
   return `${date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}, ${time}`;
 }
 
+// The page a notification opens, if any. An assignment saved without a link names its invoice.
+function notificationLink(n) {
+  if (n.link?.startsWith('/')) return n.link;
+  const invoice = ['New Ticket', 'New Project Assignment'].includes(n.title) && n.message.match(/invoice (\S+) for /i);
+  return invoice ? `/projects?invoice=${encodeURIComponent(invoice[1])}` : null;
+}
+
 // compact: the technicians' dark bar with the logo, notifications and "Call us"; the theme,
 // profile and sign out are on their Settings tab
 export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, compact = false }) {
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
 
   const [notifications, setNotifications] = useState([]);
   const [showNotificationDrawer, setShowNotificationDrawer] = useState(false);
@@ -127,6 +136,15 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, com
     }
   };
 
+  const openNotification = (n, link) => {
+    setShowNotificationDrawer(false);
+    navigate(link);
+    if (n.is_read) return;
+    axios.put(`${API_URL}/notifications/${n.id}/read`, {}, {
+      headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` }
+    }).then(fetchNotifications).catch(err => console.error(err));
+  };
+
   const clearAllNotifications = async () => {
     setClearingAll(true);
     try {
@@ -181,6 +199,7 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, com
       {/* Utilities */}
       <div className="d-flex align-items-center gap-2 gap-md-3">
         {/* Theme Switcher */}
+        {compact && <OnlineSwitch />}
         {!compact && <button
           type="button"
           className="navbar-icon-btn"
@@ -265,11 +284,14 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, com
                 ) : (
                   notifications.map((n) => {
                     const { Icon, tone } = NOTIFICATION_STYLES[n.type] || DEFAULT_NOTIFICATION_STYLE;
+                    const link = notificationLink(n);
                     return (
                       <div key={n.id} className={`notification-item ${!n.is_read ? 'is-unread' : ''}`}>
                         <span className={`notification-item-icon tone-${tone}`}><Icon size={16} /></span>
                         <div className="notification-item-body">
-                          <div className="notification-item-title">{n.title}</div>
+                          <div className="notification-item-title">{link
+                            ? <button type="button" className="notification-open" onClick={() => openNotification(n, link)}>{n.title}</button>
+                            : n.title}</div>
                           <div className="notification-item-message">{n.message}</div>
                           <div className="notification-item-time">{formatNotificationTime(n.created_at)}</div>
                         </div>
@@ -295,7 +317,7 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, com
 
         {/* Profile Dropdown */}
         {compact ? (
-          <a className="navbar-call" href={`tel:${SUPPORT_PHONE}`}><Phone size={16} /> <span>Call us</span></a>
+          <CallAdmin />
         ) : (
         <div className="d-flex align-items-center gap-2 border-start ps-2 ps-md-3">
           <div className="position-relative" ref={profileRef}>
@@ -311,7 +333,7 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, com
               <span className="user-avatar">{user?.name?.charAt(0).toUpperCase()}</span>
               <span className="d-block text-start navbar-user-text" style={{ lineHeight: 1.2 }}>
                 <span className="d-block fw-bold text-truncate navbar-user-name" style={{ fontSize: '0.85rem', maxWidth: '100px' }}>{user?.name}</span>
-                <span className="d-block text-muted text-capitalize" style={{ fontSize: '0.7rem' }}>{user?.role}</span>
+                <span className="d-block text-muted text-capitalize" style={{ fontSize: '0.7rem' }}>{roleLabel(user?.role)}</span>
               </span>
             </button>
 
@@ -335,7 +357,7 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, com
                 </div>
                 <div className="px-3 py-2 border-bottom d-flex justify-content-between align-items-center" style={{ fontSize: '0.85rem' }}>
                   <span className="text-muted">Role</span>
-                  <span className="fw-semibold text-capitalize">{user?.role}</span>
+                  <span className="fw-semibold text-capitalize">{roleLabel(user?.role)}</span>
                 </div>
                 <div className="px-3 py-2">
                   <button

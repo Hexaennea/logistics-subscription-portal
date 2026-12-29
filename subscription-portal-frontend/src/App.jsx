@@ -25,6 +25,7 @@ import Inventory from './pages/Inventory';
 import Kits from './pages/Kits';
 import DeviceDetails from './pages/DeviceDetails';
 import Invoices from './pages/Invoices';
+import InvoiceRequests from './pages/InvoiceRequests';
 import DeviceAppLogins from './pages/DeviceAppLogins';
 import Tickets from './pages/Tickets';
 import ProjectManagement from './pages/ProjectManagement';
@@ -207,6 +208,12 @@ function AppContent() {
         </ProtectedRoute>
       } />
 
+      <Route path="/invoice-requests" element={
+        <ProtectedRoute roles={['Super Admin']}>
+          <InvoiceRequests />
+        </ProtectedRoute>
+      } />
+
       <Route path="/projects" element={
         <ProtectedRoute permission="projects.view">
           {user?.role === 'Project Coordinator' ? <Tickets /> : <ProjectManagement key="tickets" />}
@@ -215,7 +222,7 @@ function AppContent() {
 
       <Route path="/tickets-review" element={
         <ProtectedRoute permission="projects.view">
-          <ProjectManagement key="review" reviewOnly withOngoing={user?.role === 'Project Coordinator'} />
+          <ProjectManagement key="review" reviewOnly reviewPage={['Super Admin', 'Project Coordinator'].includes(user?.role)} withOngoing={user?.role === 'Project Coordinator'} />
         </ProtectedRoute>
       } />
 

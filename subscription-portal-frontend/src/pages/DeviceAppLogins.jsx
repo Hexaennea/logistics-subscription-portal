@@ -18,10 +18,12 @@ import Select from '../components/AppSelect';
 import { useAuth } from '../App';
 import ReusableTable from '../components/ReusableTable';
 import { API_URL } from '../config';
-import { showAlert } from '../utils/alerts';
+import { showAlert, showToast } from '../utils/alerts';
 import { isLoginEmailTaken } from '../utils/validation';
 import { createPortal } from 'react-dom';
+import { useSearchParams } from 'react-router-dom';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
+import '../tickets.css';
 
 const ActionMenu = ({ row, handleToggleStatus, handleDelete, openEditModal, checkPermission }) => {
   const [open, setOpen] = useState(false);
@@ -107,8 +109,13 @@ const ActionMenu = ({ row, handleToggleStatus, handleDelete, openEditModal, chec
 export default function DeviceAppLogins() {
   const { checkPermission, user } = useAuth();
   const isCoordinator = user?.role === 'Project Coordinator';
+  const seesNeeded = isCoordinator || user?.role === 'Super Admin';
   const [users, setUsers] = useState([]);
-  const [customers, setCustomers] = useState([]);
+  const [allCustomers, setCustomers] = useState([]);
+  const [needed, setNeeded] = useState([]); // installation finished, no app login yet (Super Admin and admins)
+  // The customer list is limited to 100, so the customers above are added when missing
+  const customers = [...allCustomers, ...needed.filter(n => !allCustomers.some(c => c.id === n.customer_id))
+    .map(n => ({ id: n.customer_id, Name: n.customer_name, email_address: n.email_address }))];
   const [loading, setLoading] = useState(true);
 
   // Filtering & Pagination
@@ -156,6 +163,48 @@ export default function DeviceAppLogins() {
     fetchUsers();
     fetchCustomers();
   }, []);
+
+  const fetchNeeded = async () => {
+    if (!seesNeeded) return [];
+    try {
+      const res = await axios.get(`${API_URL}/device-app-logins/needed`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` }
+      });
+      setNeeded(res.data || []);
+      return res.data || [];
+    } catch (err) {
+      console.error(err);
+      setError('Failed to load the finished installations');
+      return null;
+    }
+  };
+
+  // The list above the table and the count in the sidebar
+  const loginsChanged = () => {
+    fetchNeeded();
+    window.dispatchEvent(new Event('tickets-changed'));
+  };
+
+  const createFor = (customerId) => {
+    setFormData({ name: '', email: '', password: '', is_active: 1, customer_id: customerId, subscription_plan_id: '' });
+    fetchQuota(customerId);
+    setShowCreateModal(true);
+  };
+
+  // ?customer=… (from the notification) opens the form for that customer
+  const [searchParams, setSearchParams] = useSearchParams();
+  const wantedCustomer = searchParams.get('customer');
+  useEffect(() => {
+    let active = true;
+    fetchNeeded().then(list => {
+      if (!active || !list || !wantedCustomer) return;
+      setSearchParams({}, { replace: true });
+      if (list.some(n => n.customer_id === wantedCustomer)) createFor(wantedCustomer);
+      else if (seesNeeded) showToast('Already done', 'This customer already has an app login.', 'info');
+    });
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantedCustomer]);
 
   // The customer filter only lists customers that already have device app users
   const filterCustomers = customers.filter(c => users.some(u => u.customer_id === c.id));
@@ -315,6 +364,7 @@ export default function DeviceAppLogins() {
       setFormData({ name: '', email: '', password: '', is_active: 1, customer_id: '', subscription_plan_id: '' });
       setQuotaInfo(null);
       fetchUsers();
+      loginsChanged();
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to create user');
     } finally {
@@ -368,6 +418,7 @@ export default function DeviceAppLogins() {
 
       setShowEditModal(false);
       fetchUsers();
+      loginsChanged();
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to update user');
     } finally {
@@ -404,6 +455,7 @@ export default function DeviceAppLogins() {
         headers: { Authorization: `Bearer ${token}` }
       });
       fetchUsers();
+      loginsChanged();
       setConfirmModal({ show: false, user: null });
     } catch (err) {
       showAlert(err.response?.data?.error || 'Failed to delete user');
@@ -456,6 +508,28 @@ export default function DeviceAppLogins() {
 
       {error && !showCreateModal && !showEditModal && (
         <div className="alert alert-danger border-0 rounded-3 p-3 mb-4">{error}</div>
+      )}
+
+      {needed.length > 0 && (
+        <section className="tk-card mb-4" aria-label="Installation finished, app user needed">
+          <div className="al-needed-head">
+            <strong>Installation finished, app user needed ({needed.length})</strong>
+            <small className="tk-muted d-block">These customers cannot log into the Device Application yet.</small>
+          </div>
+          <ul className="al-needed">
+            {needed.map(n => (
+              <li key={n.customer_id}>
+                <div>
+                  <strong>{n.customer_name || '—'}</strong>
+                  <small className="tk-muted d-block">{n.tickets}</small>
+                </div>
+                {checkPermission('devices.edit') && (
+                  <button type="button" className="btn btn-outline-primary btn-sm text-nowrap" onClick={() => { setError(null); createFor(n.customer_id); }}>Create App User</button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <div className="d-flex flex-wrap gap-3 mb-4">

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { roleLabel } from '../utils/roles';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
@@ -76,7 +77,7 @@ const ACTIVITY_LABELS = {
   invoice_cancelled: 'Cancelled',
   invoice_order_confirmed: 'Order Confirmed',
   invoice_order_unconfirmed: 'Order Confirmation Removed',
-  invoice_coordinator_assigned: 'Coordinator Assigned',
+  invoice_coordinator_assigned: 'Admin Assigned',
   invoice_developer_assigned: 'Developer Assigned',
   invoice_roles_assigned: 'Roles Assigned',
   payment_recorded: 'Payment Recorded'
@@ -982,7 +983,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
   const showDeveloper = !isProforma && (hasSubscription || (!hasDevice && !hasSubscription));
   // A declined / rejected invoice cannot get a Project Coordinator (or Developer) assigned
   const isDeclined = invoice?.status === 'declined' || invoice?.status === 'rejected';
-  const DECLINED_ASSIGN_MSG = `This ${isProforma ? 'proposal' : 'invoice'} was declined, so a Project Coordinator cannot be assigned.`;
+  const DECLINED_ASSIGN_MSG = `This ${isProforma ? 'proposal' : 'invoice'} was declined, so an Admin cannot be assigned.`;
 
   const getValidStatusActions = (status) => {
     const s = (status || 'draft').toLowerCase();
@@ -1718,7 +1719,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                         <div>
                           <h6 className="fw-bold text-dark mb-1" style={{ fontSize: '0.85rem' }}>Order Confirmation Required</h6>
                           <p className="text-muted mb-0" style={{ fontSize: '0.78rem', lineHeight: '1.4' }}>
-                            Please click the <strong className="text-primary">Confirm Order</strong> button above to confirm this order and enable Project Coordinator and Developer role assignments.
+                            Please click the <strong className="text-primary">Confirm Order</strong> button above to confirm this order and enable Admin and Developer role assignments.
                           </p>
                         </div>
                       </div>
@@ -1729,7 +1730,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                         <div className="p-3 rounded-3 d-flex align-items-center justify-content-between" style={{ backgroundColor: '#f8fafc', border: '1px solid #f1f5f9' }}>
                           <div>
                             <div className="d-flex align-items-center gap-2">
-                              <span className="fw-bold text-dark" style={{ fontSize: '0.85rem' }}>Project Coordinator (Devices)</span>
+                              <span className="fw-bold text-dark" style={{ fontSize: '0.85rem' }}>Admin (Devices)</span>
                               {invoice.assigned_coordinator_name && (
                                 <span className="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle px-2 py-0.5 rounded-pill" style={{ fontSize: '0.7rem' }}>
                                   Assigned
@@ -1749,7 +1750,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                               className="btn btn-sm btn-outline-secondary border rounded-pill px-2.5 py-1 d-flex align-items-center gap-1 shadow-sm text-dark fw-medium"
                               style={{ fontSize: '0.78rem' }}
                               onClick={() => setShowAssignModal(true)}
-                              title="Change Project Coordinator"
+                              title="Change Admin"
                             >
                               <Edit3 size={13} className="text-muted" /> Edit
                             </button>
@@ -1758,7 +1759,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                               className="btn bg-white border rounded-circle d-flex align-items-center justify-content-center p-0 shadow-sm"
                               style={{ width: '32px', height: '32px' }}
                               onClick={() => setShowAssignModal(true)}
-                              title="Assign Project Coordinator"
+                              title="Assign Admin"
                             >
                               <span style={{ fontSize: '1.2rem', lineHeight: 1, color: '#334155' }}>+</span>
                             </button>
@@ -1947,7 +1948,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                     onClick={() => setShowAssignModal(true)}
                     style={{ fontSize: '0.8rem' }}
                   >
-                    + Assign Project Coordinator
+                    + Assign Admin
                   </button>
                 )}
               </div>
@@ -2065,7 +2066,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                             </>
                           },
                           {
-                            label: 'Coordinator', icon: User, bg: '#f9f5ff', color: '#9e77ed',
+                            label: 'Admin', icon: User, bg: '#f9f5ff', color: '#9e77ed',
                             content: coordName ? (
                               <div className="d-flex align-items-center gap-1 flex-wrap">
                                 <span className="stat-value stat-value-sm fw-bold text-dark">{coordName}</span>
@@ -2076,7 +2077,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                                 className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-1 rounded-2 fw-semibold cursor-pointer"
                                 style={{ fontSize: '0.72rem' }}
                                 onClick={() => setShowAssignModal(true)}
-                                title="Click to assign coordinator"
+                                title="Click to assign admin"
                               >
                                 Not Assigned
                               </span>
@@ -2762,7 +2763,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                         {RECEIVED_BY_ROLES.map(role => {
                           const people = (receivers || []).filter(u => u.role === role);
                           return people.length > 0 && (
-                            <optgroup key={role} label={role}>
+                            <optgroup key={role} label={roleLabel(role)}>
                               {people.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                             </optgroup>
                           );
@@ -2821,18 +2822,18 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                   <div className="modal-body p-4">
                     {showCoordinator && (
                       <div className="mb-4 pb-3 border-bottom border-light-subtle">
-                        <h6 className="fw-bold mb-3 text-primary d-flex align-items-center gap-2">Project Coordinator (For Devices)</h6>
+                        <h6 className="fw-bold mb-3 text-primary d-flex align-items-center gap-2">Admin (For Devices)</h6>
                         {hasInstallationProjects && invoice.assigned_coordinator_name && (
                           <div className="alert alert-info py-2 px-3 mb-3 d-flex align-items-start gap-2" style={{ fontSize: '0.8rem' }}>
                             <Info size={14} className="flex-shrink-0 mt-1" />
-                            <span>Changing the coordinator also moves this invoice's installation projects to the new coordinator. Assigned technicians stay the same.</span>
+                            <span>Changing the admin also moves this invoice's installation projects to the new admin. Assigned technicians stay the same.</span>
                           </div>
                         )}
                         <div className="mb-3">
-                          <label className="form-label fw-bold d-flex align-items-center gap-2"><User size={16} /> Select Coordinator</label>
+                          <label className="form-label fw-bold d-flex align-items-center gap-2"><User size={16} /> Select Admin</label>
                           <select className="form-select form-control-premium" value={assignData.coordinatorId} onChange={(e) => setAssignData({ ...assignData, coordinatorId: e.target.value })}>
-                            <option value="">-- Choose Coordinator --</option>
-                            {coordinators.map(c => <option key={c.id} value={c.id}>{c.name} ({c.role || c.email})</option>)}
+                            <option value="">-- Choose Admin --</option>
+                            {coordinators.map(c => <option key={c.id} value={c.id}>{c.name} ({roleLabel(c.role) || c.email})</option>)}
                           </select>
                         </div>
                         <div>
@@ -2849,7 +2850,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                           <label className="form-label fw-bold d-flex align-items-center gap-2"><User size={16} /> Select Developer</label>
                           <select className="form-select form-control-premium" value={assignData.developerId} onChange={(e) => setAssignData({ ...assignData, developerId: e.target.value })}>
                             <option value="">-- Choose Developer --</option>
-                            {developers.map(d => <option key={d.id} value={d.id}>{d.name} ({d.role || d.email})</option>)}
+                            {developers.map(d => <option key={d.id} value={d.id}>{d.name} ({roleLabel(d.role) || d.email})</option>)}
                           </select>
                         </div>
                         <div>
@@ -3320,7 +3321,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                 >
                   <option value="">-- Select Field Technician --</option>
                   {techStaff.map(u => (
-                    <option key={u.id} value={u.id}>{u.name} ({u.email || u.role})</option>
+                    <option key={u.id} value={u.id}>{u.name} ({u.email || roleLabel(u.role)})</option>
                   ))}
                 </select>
                 <label className="form-label text-muted small fw-semibold">Estimated Date & Time <span className="text-danger">*</span></label>

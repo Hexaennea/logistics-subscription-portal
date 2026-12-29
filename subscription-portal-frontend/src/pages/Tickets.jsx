@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
-import { ChevronLeft, ChevronRight, MessageCircle, Pencil, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessageCircle, Pencil, Plus, Search } from 'lucide-react';
 import { API_URL } from '../config';
 import { useAuth } from '../App';
+import CreateInvoiceModal from '../components/CreateInvoiceModal';
 import InvoicePanel from '../components/InvoicePanel';
+import InvoiceRequestPanel from '../components/InvoiceRequestPanel';
 import TicketPanel from '../components/TicketPanel';
 import StatusBadge from '../components/TicketStatusBadge';
 import SkeletonLoader from '../components/SkeletonLoader';
+import { showToast } from '../utils/alerts';
+import { requestModels, requestStatus } from '../utils/invoiceRequests';
 import { STATUSES, TYPES, canChangeTechnician, statusOf, typeOf } from '../utils/tickets';
 import '../tickets.css';
 
@@ -18,7 +22,8 @@ const time = (value) => {
   return Number.isNaN(t) ? null : t;
 };
 const SORTS = {
-  newest: { label: 'Newest first', compare: (a, b) => (time(b.created) || 0) - (time(a.created) || 0) },
+  // Invoices waiting for approval stay on top
+  newest: { label: 'Newest first', compare: (a, b) => (b.status === 'approval') - (a.status === 'approval') || (time(b.created) || 0) - (time(a.created) || 0) },
   oldest: { label: 'Oldest first', compare: (a, b) => (time(a.created) || 0) - (time(b.created) || 0) },
   due: { label: 'Due soonest', compare: (a, b) => (time(a.due) ?? Infinity) - (time(b.due) ?? Infinity) || 0 }
 };
@@ -35,8 +40,8 @@ const modelsOf = (names) => {
 
 // A ticket already given to (or rejected by) a technician
 const fromProject = (p) => ({
-  key: `ticket-${p.id}`, to: `/projects/${p.id}`, code: p.assignment_id || '—', type: typeOf(p), status: statusOf(p),
-  vehicle: p.truck_number, models: modelsOf(p.device_names), customer: p.customer_name, address: p.customer_address,
+  key: `ticket-${p.id}`, to: `/projects/${p.id}`, invoiceId: p.portal_invoice_id, code: p.assignment_id || '—', type: typeOf(p), status: statusOf(p),
+  vehicle: p.truck_number, models: modelsOf(p.device_names), customer: p.customer_name,
   assignee: p.technician_name, created: p.created_at, due: p.eta, unread: Number(p.unread_count) || 0
 });
 
@@ -46,7 +51,7 @@ const fromInvoice = (inv) => {
   const customer = inv.company_name || inv.client_name;
   const confirmed = Number(inv.order_confirmation) === 1;
   const base = {
-    code: inv.invoice_number, status: confirmed ? 'needs_technician' : 'unconfirmed', customer, address: inv.customer_address,
+    code: inv.invoice_number, status: confirmed ? 'needs_technician' : 'unconfirmed', customer,
     created: inv.created_at, due: inv.estimated_completion_date, unread: 0, toRaise: true, invoice: inv
   };
   const rows = [];
@@ -66,6 +71,16 @@ const fromInvoice = (inv) => {
   return rows;
 };
 
+// An urgent invoice the admin created, until the Super Admin approves it (then it is an invoice above).
+// A rejected one stays for a week.
+const REJECTED_DAYS = 7;
+const fromRequest = (r) => ({
+  key: `request-${r.id}`, code: 'Request', type: 'installation', status: requestStatus(r), note: 'Not an invoice yet', models: requestModels(r),
+  customer: r.customer_name, created: r.created_at, due: r.eta, unread: 0, request: r
+});
+const listedRequest = (r) => r.status === 'pending'
+  || (r.status === 'rejected' && Date.now() - time(r.reviewed_at) < REJECTED_DAYS * 86400000);
+
 // 1 … 4 5 [6] 7 8 … 20
 const pageItems = (page, total) => {
   const pages = [...new Set([1, total, page - 1, page, page + 1])].filter(p => p >= 1 && p <= total).sort((a, b) => a - b);
@@ -84,27 +99,70 @@ export default function Tickets() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [filters, setFilters] = useState({ search: '', status: '', type: '', model: '', place: '', sort: 'newest' });
+  const [filters, setFilters] = useState({ search: '', status: '', type: '', model: '', sort: 'newest' });
   const [page, setPage] = useState(1);
   const [openInvoice, setOpenInvoice] = useState(null); // a row to raise, shown in the invoice panel
+  const [openRequest, setOpenRequest] = useState(null); // an invoice waiting for approval
+  const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const headers = { Authorization: `Bearer ${localStorage.getItem('portal_token')}` };
-      const [projects, invoices] = await Promise.all([
+      const [projects, invoices, requests] = await Promise.all([
         axios.get(`${API_URL}/projects`, { headers, params: { include_cancelled: 1 } }),
-        axios.get(`${API_URL}/invoices/pending-assignments`, { headers })
+        axios.get(`${API_URL}/invoices/pending-assignments`, { headers }),
+        axios.get(`${API_URL}/invoice-requests`, { headers })
       ]);
-      setRows([...(projects.data || []).map(fromProject), ...(invoices.data || []).flatMap(fromInvoice)]);
+      const list = [
+        ...(projects.data || []).map(fromProject), ...(invoices.data || []).flatMap(fromInvoice),
+        ...(requests.data || []).filter(listedRequest).map(fromRequest)
+      ];
+      setRows(list);
       setError('');
+      return list;
     } catch (err) {
       setError(err.response?.data?.message || err.response?.data?.error || 'Failed to load tickets');
+      return null;
     } finally {
       setLoading(false);
     }
   }, []);
   useEffect(() => { load(); }, [load]);
+
+  // /projects?invoice=… (from a notification) opens that invoice, or its ticket once it has one
+  const [searchParams] = useSearchParams();
+  const wanted = searchParams.get('invoice');
+  useEffect(() => {
+    if (!wanted) return undefined;
+    let active = true;
+    load().then(list => { // read again: the invoice may be newer than the list
+      if (!active || !list) return;
+      const row = list.find(r => r.toRaise && [r.invoice.id, r.code].includes(wanted))
+        || list.find(r => [r.invoiceId, r.code].includes(wanted));
+      navigate(row && !row.toRaise ? row.to : '/projects', { replace: true });
+      if (row?.toRaise) setOpenInvoice(row);
+      if (!row) showToast('Ticket not found', 'This invoice is no longer in your tickets.', 'info');
+    });
+    return () => { active = false; };
+  }, [wanted, load, navigate]);
+
+  // /projects?request=… (from a notification) opens the rejected invoice with its reason
+  const wantedRequest = searchParams.get('request');
+  useEffect(() => {
+    if (!wantedRequest) return undefined;
+    let active = true;
+    load().then(list => {
+      if (!active || !list) return;
+      const row = list.find(r => r.request?.id === wantedRequest);
+      navigate('/projects', { replace: true });
+      if (row) setOpenRequest(row.request);
+      else showToast('Invoice not found', 'This request is no longer in your list.', 'info');
+    });
+    return () => { active = false; };
+  }, [wantedRequest, load, navigate]);
+
+  const changed = () => { load(); window.dispatchEvent(new Event('tickets-changed')); };
 
   const setFilter = (name) => (e) => {
     setFilters(prev => ({ ...prev, [name]: e.target.value }));
@@ -114,13 +172,11 @@ export default function Tickets() {
   const models = useMemo(() => [...new Set(rows.flatMap(r => (r.type === 'installation' ? r.models : [])))].sort(), [rows]);
 
   const search = filters.search.trim().toLowerCase();
-  const place = filters.place.trim().toLowerCase();
   const has = (value, term) => String(value || '').toLowerCase().includes(term);
   const visible = rows
     .filter(r => (!filters.status || r.status === filters.status)
       && (!filters.type || r.type === filters.type)
       && (!filters.model || r.models.includes(filters.model))
-      && (!place || has(r.address, place))
       && (!search || [r.vehicle, r.code, r.customer, r.assignee].some(v => has(v, search))))
     .sort(SORTS[filters.sort].compare);
   const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
@@ -128,8 +184,8 @@ export default function Tickets() {
   const shown = visible.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
 
   const canRaise = checkPermission('devices.create');
-  const open = (row) => (row.toRaise ? setOpenInvoice(row) : navigate(row.to));
-  const code = (row) => (row.toRaise
+  const open = (row) => (row.request ? setOpenRequest(row.request) : row.toRaise ? setOpenInvoice(row) : navigate(row.to));
+  const code = (row) => (row.toRaise || row.request
     ? <button type="button" className="tk-code">{row.code}</button> // the row's click opens it
     : <Link to={row.to} className="tk-code" onClick={e => e.stopPropagation()}>{row.code}</Link>);
   const vehicle = (row) => (
@@ -141,7 +197,7 @@ export default function Tickets() {
   const assignee = (row) => (
     <span className="tk-assignee">
       {row.assignee || <span className="tk-muted">Nobody yet</span>}
-      {!row.toRaise && canChangeTechnician(row.status) && (
+      {!row.toRaise && !row.request && canChangeTechnician(row.status) && (
         <button
           type="button" title={row.assignee ? 'Change technician' : 'Assign technician'}
           aria-label={`${row.assignee ? 'Change' : 'Assign'} technician of ${row.code}`}
@@ -172,7 +228,9 @@ export default function Tickets() {
           <option value="">All device models</option>
           {models.map(name => <option key={name}>{name}</option>)}
         </select>
-        <input className="form-control tk-place" value={filters.place} onChange={setFilter('place')} placeholder="Any city" title="Looks in the customer's address" aria-label="City, searched in the customer's address" />
+        {checkPermission('invoices.create') && (
+          <button type="button" className="btn btn-primary d-inline-flex align-items-center justify-content-center gap-1 text-nowrap" onClick={() => setCreating(true)}><Plus size={16} /> Create invoice</button>
+        )}
         <select className="form-select tk-sort" value={filters.sort} onChange={setFilter('sort')} aria-label="Sort">
           {Object.entries(SORTS).map(([key, s]) => <option key={key} value={key}>{s.label}</option>)}
         </select>
@@ -190,7 +248,7 @@ export default function Tickets() {
           <>
             <div className="tk-scroll">
               <table className="tk-table">
-                <thead><tr><th>ID</th><th>Vehicle</th><th>Device model</th><th>Status</th><th>Customer</th><th>Assignee</th><th>Created</th><th>Due date</th></tr></thead>
+                <thead><tr><th>ID</th><th>Vehicle</th><th>Device model</th><th>Status</th><th>Customer</th><th>Technician</th><th>Created</th><th>Due date</th></tr></thead>
                 <tbody>
                   {shown.map(row => (
                     <tr key={row.key} onClick={() => open(row)} className="clickable">
@@ -214,7 +272,7 @@ export default function Tickets() {
                   <div className="tk-muted text-truncate">{[row.models.join(', '), row.customer].filter(Boolean).join(' · ')}</div>
                   <StatusBadge row={row} />
                   <dl>
-                    <div><dt>Assignee</dt><dd>{assignee(row)}</dd></div>
+                    <div><dt>Technician</dt><dd>{assignee(row)}</dd></div>
                     <div><dt>Created</dt><dd>{formatDate(row.created)}</dd></div>
                     <div><dt>Due</dt><dd>{formatDate(row.due)}</dd></div>
                   </dl>
@@ -237,8 +295,15 @@ export default function Tickets() {
         )}
       </div>
 
-      <TicketPanel ticketId={openTicket} pickTechnician={Boolean(location.state?.pickTechnician)} onClose={() => navigate('/projects')} onChanged={load} />
-      <InvoicePanel row={openInvoice} canAssign={canRaise} onClose={() => setOpenInvoice(null)} onAssigned={() => { setOpenInvoice(null); load(); }} />
+      <TicketPanel ticketId={openTicket} pickTechnician={Boolean(location.state?.pickTechnician)} onClose={() => navigate('/projects')} onChanged={changed} />
+      <InvoiceRequestPanel request={openRequest} onClose={() => setOpenRequest(null)} />
+      {creating && (
+        <CreateInvoiceModal
+          onClose={() => setCreating(false)}
+          onSent={(customer) => { setCreating(false); showToast('Sent for approval', `The Super Admin will check the invoice for ${customer}`, 'success'); load(); }}
+        />
+      )}
+      <InvoicePanel row={openInvoice} canAssign={canRaise} onClose={() => setOpenInvoice(null)} onAssigned={() => { setOpenInvoice(null); changed(); }} />
     </div>
   );
 }

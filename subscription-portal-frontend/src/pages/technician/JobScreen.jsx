@@ -5,9 +5,10 @@ import { ArrowLeft, ArrowRight, Check, CircleCheck, Download, FileSpreadsheet, L
 import PhotoInput, { UploadedFileButton } from '../../components/PhotoInput';
 import { CALIBRATION_FILE_ACCEPT, downloadCalibrationTemplate, parseCalibrationFile } from '../../utils/parseCalibrationFile';
 import ChecklistStep from './ChecklistStep';
+import RejectForm from './RejectForm';
 import { ErrorCard, JobStatus, ListLoading } from './TechnicianUi';
 import {
-  buildSteps, declineJob, deleteProof, errorMessage, formatDate, getJob, jobStatus, reworkReason, saveStep, setJobStatus, uploadProofs, vehicleName
+  buildSteps, deleteProof, errorMessage, formatDate, getJob, jobStatus, reworkReason, saveStep, setJobStatus, uploadProofs, vehicleName
 } from './jobHelpers';
 
 const WORKFLOWS = { GPS: ' GPS', FUEL_SENSOR: ' Fuel sensor', DASHCAM: ' Dashcam', SERVICE: ' Service' };
@@ -135,7 +136,7 @@ function Overview({ job, reload, onWork, onClose }) {
             <div><dt>Customer</dt><dd>{job.customer_name}</dd></div>
             <div><dt>Due date</dt><dd>{formatDate(job.eta)}</dd></div>
             <div><dt>Priority</dt><dd>{job.priority}</dd></div>
-            <div><dt>Coordinator</dt><dd>{job.coordinator_name || '—'}</dd></div>
+            <div><dt>Admin</dt><dd>{job.coordinator_name || '—'}</dd></div>
             {job.customer_phone && <div className="full"><dt>Phone</dt><dd><a href={`tel:${job.customer_phone}`}>{job.customer_phone}</a></dd></div>}
             {job.customer_address && <div className="full"><dt>Address</dt><dd>{job.customer_address}</dd></div>}
             {devices.length > 0 && <div><dt>Device</dt><dd>{numbers(devices.filter(d => !['sim', 'controller'].includes(d.device_type)).map(d => d.device_name)) || '—'}</dd></div>}
@@ -149,7 +150,7 @@ function Overview({ job, reload, onWork, onClose }) {
 
         {status === 'Cancelled' && <section className="tech-note"><strong>This job is cancelled</strong><p>There is nothing more to do here.</p></section>}
         {status === 'Assigned' && (
-          <section className="tech-note"><strong>New job for you</strong><p>Accept it to start the installation, or reject it with a reason so the coordinator can give it to someone else.</p></section>
+          <section className="tech-note"><strong>New job for you</strong><p>Accept it to start the installation, or reject it with a reason so the admin can give it to someone else.</p></section>
         )}
         {status === 'Changes Requested' && <ReworkNote job={job} steps={steps} />}
 
@@ -196,41 +197,6 @@ function ReworkNote({ job, steps }) {
       <p>{reworkReason(job)}</p>
       {job.step_checklist && next !== -1 && <p>Redo from <strong className="text-reset">Step {next + 1}: {steps[next].title}</strong>.{next > 0 && ' The steps before it are kept.'}</p>}
     </section>
-  );
-}
-
-function RejectForm({ job, onCancel, onDone }) {
-  const [reason, setReason] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (e) => {
-    e.preventDefault();
-    if (reason.trim().length < 3) return setError('Give a reason (at least 3 characters)');
-    setBusy(true);
-    try {
-      await declineJob(job.id, reason.trim());
-      onDone();
-    } catch (err) {
-      setError(errorMessage(err, 'Could not reject the job'));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="tech-sheet-backdrop">
-      <form className="tech-sheet" onSubmit={submit} role="dialog" aria-label="Reject job">
-        <h3>Reject job</h3>
-        <p className="text-muted small">{vehicleName(job)}. The coordinator is told why and gives it to someone else.</p>
-        <label htmlFor="reject-reason" className="form-label small fw-semibold">Reason</label>
-        <textarea id="reject-reason" className="form-control" rows={3} maxLength={500} autoFocus value={reason} onChange={e => { setReason(e.target.value); setError(''); }} placeholder="e.g. On leave that day, too far from my area" />
-        {error && <p role="alert" className="text-danger small mt-2 mb-0">{error}</p>}
-        <div className="d-flex gap-2 mt-3">
-          <button type="button" className="btn btn-outline-secondary flex-fill" onClick={onCancel} disabled={busy}>Back</button>
-          <button type="submit" className="btn btn-danger flex-fill" disabled={busy}>{busy ? 'Rejecting…' : 'Reject job'}</button>
-        </div>
-      </form>
-    </div>
   );
 }
 
@@ -339,7 +305,7 @@ function StepScreen({ job, step, number, total, reload, onBack, onNext }) {
             </dl>
           </section>
         )}
-        {noSim && <div className="tech-note danger"><strong>No SIM given yet</strong><p>Ask the coordinator to add a SIM to this job.</p></div>}
+        {noSim && <div className="tech-note danger"><strong>No SIM given yet</strong><p>Ask the admin to add a SIM to this job.</p></div>}
 
         {step.isFuel ? (
           <section className="tech-card tech-card-body">

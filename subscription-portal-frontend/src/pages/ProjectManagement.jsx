@@ -42,9 +42,10 @@ const CONFIRM_ACTIONS = {
 const ONGOING_STATUSES = ['Assigned', 'Accepted', 'In Progress', 'Changes Requested'];
 
 // reviewOnly: the Tickets Review page, with only the jobs technicians submitted for approval.
+// reviewPage (Super Admin, Project Coordinator): a submitted job opens on its Review page, where it is approved or sent back.
 // withOngoing (the Project Coordinator's page): also lists the jobs technicians are still working on,
 // below the submitted ones, and opens a job in the ticket panel
-export default function ProjectManagement({ reviewOnly = false, withOngoing = false }) {
+export default function ProjectManagement({ reviewOnly = false, reviewPage = false, withOngoing = false }) {
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -207,7 +208,7 @@ export default function ProjectManagement({ reviewOnly = false, withOngoing = fa
         : <span className="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill">Needs technician</span>
     },
     {
-      label: 'Coordinator',
+      label: 'Admin',
       width: '13%',
       minWidth: '120px',
       render: project => <span className="text-dark">{project.coordinator_name || 'Unassigned'}</span>
@@ -249,7 +250,8 @@ export default function ProjectManagement({ reviewOnly = false, withOngoing = fa
 
   const renderActions = (project) => (
     <div className="project-actions d-inline-flex flex-wrap justify-content-end align-items-center gap-1.5">
-      {project.status === 'Waiting Approval' && (
+      {/* With reviewPage, jobs are approved or sent back there, not here */}
+      {!reviewPage && inReview(project) && (
         <>
           <button
             onClick={() => openConfirm('Approved', project)}
@@ -272,13 +274,13 @@ export default function ProjectManagement({ reviewOnly = false, withOngoing = fa
         </>
       )}
       <Link
-        // The coordinator reviews a submitted job on its own page, with the live device data
-        to={withOngoing && inReview(project) ? `/tickets-review/${project.id}` : `/projects/${project.id}`}
+        // A submitted job is reviewed on its own page, with the live device data
+        to={reviewPage && inReview(project) ? `/tickets-review/${project.id}` : `/projects/${project.id}`}
         className="btn btn-sm btn-outline-primary fw-semibold rounded-pill px-2 py-1 d-inline-flex align-items-center justify-content-center text-nowrap shadow-sm"
         style={{ width: '110px' }}
         onClick={withOngoing && !inReview(project) ? (e) => { e.preventDefault(); setOpenTicket(project.id); } : undefined}
       >
-        {withOngoing && inReview(project) ? 'Review' : 'View Details'}
+        {reviewPage && inReview(project) ? 'Review' : 'View Details'}
       </Link>
     </div>
   );
@@ -299,13 +301,15 @@ export default function ProjectManagement({ reviewOnly = false, withOngoing = fa
       </div>
 
       <div className="glass-card rounded-4 border p-4">
+        {/* Nothing to search on an empty review list; stays while a search has no matches */}
+        {!(reviewOnly && !searchTerm && filteredProjects.length === 0) && (
         <div className="d-flex flex-wrap gap-3 mb-4">
           <div className="flex-grow-1 position-relative" style={{ maxWidth: '400px' }}>
             <Search className="position-absolute top-50 translate-middle-y text-muted" size={18} style={{ left: '15px' }} />
             <input
               type="text"
               className="form-control form-control-premium ps-5"
-              placeholder="Search by customer, truck, technician or coordinator..."
+              placeholder="Search by customer, truck, technician or admin..."
               value={searchTerm}
               onChange={e => setSearchTerm(e.target.value)}
             />
@@ -321,6 +325,7 @@ export default function ProjectManagement({ reviewOnly = false, withOngoing = fa
             </select>
           )}
         </div>
+        )}
 
         {loadError && projects.length === 0 ? (
           <div className="text-center py-4" role="alert">

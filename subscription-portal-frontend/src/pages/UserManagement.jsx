@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { roleLabel } from '../utils/roles';
 import { 
   UserSquare2, 
   Plus, 
@@ -18,6 +19,7 @@ import { API_URL } from '../config';
 import { createPortal } from 'react-dom';
 import { showAlert } from '../utils/alerts';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
+import { validateEmail, validateMobile, validateName, validatePassword } from '../utils/staff';
 
 export default function UserManagement() {
   const { checkPermission, user: loggedUser } = useAuth();
@@ -41,6 +43,9 @@ export default function UserManagement() {
   const [editUserId, setEditUserId] = useState(null);
   const [editName, setEditName] = useState('');
   const [editEmail, setEditEmail] = useState('');
+  const [editRole, setEditRole] = useState('');
+  const [editMobile, setEditMobile] = useState('');
+  const [savedMobile, setSavedMobile] = useState('');
   const [editLoading, setEditLoading] = useState(false);
 
   // Invite Form
@@ -48,6 +53,7 @@ export default function UserManagement() {
   const [inviteName, setInviteName] = useState('');
   const [inviteRole, setInviteRole] = useState('Read Only Viewer');
   const [invitePassword, setInvitePassword] = useState('');
+  const [inviteMobile, setInviteMobile] = useState('');
   const [inviteLoading, setInviteLoading] = useState(false);
   const [showInvitePassword, setShowInvitePassword] = useState(false);
 
@@ -60,9 +66,9 @@ export default function UserManagement() {
   const [newPassword, setNewPassword] = useState('');
   const [resetLoading, setResetLoading] = useState(false);
 
-  const { guard: guardInviteForm } = useUnsavedChanges([inviteEmail, inviteName, inviteRole, invitePassword], showInviteModal);
+  const { guard: guardInviteForm } = useUnsavedChanges([inviteEmail, inviteName, inviteRole, invitePassword, inviteMobile], showInviteModal);
   const { guard: guardPasswordForm } = useUnsavedChanges(newPassword, showPasswordModal);
-  const { guard: guardEditForm } = useUnsavedChanges([editName, editEmail], showEditModal);
+  const { guard: guardEditForm } = useUnsavedChanges([editName, editEmail, editMobile], showEditModal);
 
   // Permission Matrix state
   const [selectedRole, setSelectedRole] = useState('Sales Admin');
@@ -160,43 +166,15 @@ export default function UserManagement() {
     }
   };
 
-  const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const ADMIN_ROLE = 'Project Coordinator'; // shown as Admin; technicians call them, so they have a mobile number
   const INVITABLE_ROLES = ['Sales Admin', 'Sales Executive', 'Support Team', 'Technician', 'Project Coordinator', 'Developer', 'Read Only Viewer'];
 
-  const validateName = (rawName) => {
-    const name = (rawName || '').trim();
-    if (!name) return 'Full name is required.';
-    if (name.length < 2 || name.length > 100) return 'Full name must be between 2 and 100 characters.';
-    if (!/^[A-Za-z][A-Za-z .'-]*$/.test(name)) return 'Full name can contain only letters, spaces, dot, apostrophe and hyphen.';
-    return null;
-  };
-
-  // excludeId: skip this user when checking duplicates (used by the edit form)
-  const validateEmail = (rawEmail, excludeId = null) => {
-    const email = (rawEmail || '').trim();
-    if (!email) return 'Email address is required.';
-    if (email.length > 150) return 'Email address must not exceed 150 characters.';
-    if (!EMAIL_REGEX.test(email)) return 'Enter a valid email address.';
-    if (users.some(u => u.id !== excludeId && (u.email || '').toLowerCase() === email.toLowerCase())) {
-      return 'A portal user with this email already exists.';
-    }
-    return null;
-  };
-
-  const validatePassword = (password) => {
-    if (!password) return 'Password is required.';
-    if (/\s/.test(password)) return 'Password must not contain spaces.';
-    if (password.length < 8) return 'Password must be at least 8 characters.';
-    if (password.length > 64) return 'Password must not exceed 64 characters.';
-    if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) return 'Password must contain at least one letter and one number.';
-    return null;
-  };
-
   const validateInviteForm = () => {
-    return validateEmail(inviteEmail)
+    return validateEmail(inviteEmail, users)
       || validateName(inviteName)
       || (technicianOnly && inviteRole !== 'Technician' ? 'You can only invite users with the Technician role.' : null)
       || (!INVITABLE_ROLES.includes(inviteRole) ? 'Please select a valid portal role.' : null)
+      || (inviteRole === ADMIN_ROLE ? validateMobile(inviteMobile) : null)
       || validatePassword(invitePassword);
   };
 
@@ -205,6 +183,7 @@ export default function UserManagement() {
     setInviteName('');
     setInviteRole(technicianOnly ? 'Technician' : 'Read Only Viewer');
     setInvitePassword('');
+    setInviteMobile('');
     setShowInvitePassword(false);
     setFormError(null);
     setShowInviteModal(true);
@@ -232,7 +211,8 @@ export default function UserManagement() {
         email: inviteEmail.trim(),
         name: inviteName.trim(),
         role: inviteRole,
-        password: invitePassword
+        password: invitePassword,
+        ...(inviteRole === ADMIN_ROLE && inviteMobile.trim() ? { mobile_number: inviteMobile.trim() } : {})
       }, {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -323,6 +303,9 @@ export default function UserManagement() {
     setEditUserId(userItem.id);
     setEditName(userItem.name);
     setEditEmail(userItem.email);
+    setEditRole(userItem.role);
+    setEditMobile(userItem.mobile_number || '');
+    setSavedMobile(userItem.mobile_number || '');
     setFormError(null);
     setShowEditModal(true);
   };
@@ -331,7 +314,8 @@ export default function UserManagement() {
     e.preventDefault();
     setFormError(null);
 
-    const validationError = validateEmail(editEmail, editUserId) || validateName(editName);
+    const validationError = validateEmail(editEmail, users.filter(u => u.id !== editUserId)) || validateName(editName)
+      || (editRole === ADMIN_ROLE ? validateMobile(editMobile) : null);
     if (validationError) {
       setFormError(validationError);
       return;
@@ -342,7 +326,8 @@ export default function UserManagement() {
       const token = localStorage.getItem('portal_token');
       await axios.put(`${API_URL}/auth/users/${editUserId}`, {
         name: editName.trim(),
-        email: editEmail.trim()
+        email: editEmail.trim(),
+        ...(editRole === ADMIN_ROLE && editMobile.trim() !== savedMobile ? { mobile_number: editMobile.trim() } : {})
       }, {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -416,7 +401,7 @@ export default function UserManagement() {
           <option value="Sales Executive">Sales Executive</option>
           <option value="Support Team">Support Team</option>
           <option value="Technician">Technician</option>
-          <option value="Project Coordinator">Project Coordinator</option>
+          <option value="Project Coordinator">{roleLabel('Project Coordinator')}</option>
           <option value="Developer">Developer</option>
           <option value="Read Only Viewer">Read Only Viewer</option>
         </select>
@@ -515,7 +500,7 @@ export default function UserManagement() {
                 <option value="Sales Executive">Sales Executive</option>
                 <option value="Support Team">Support Team</option>
                 <option value="Technician">Technician</option>
-                <option value="Project Coordinator">Project Coordinator</option>
+                <option value="Project Coordinator">{roleLabel('Project Coordinator')}</option>
                 <option value="Developer">Developer</option>
                 <option value="Read Only Viewer">Read Only Viewer</option>
               </select>
@@ -624,7 +609,7 @@ export default function UserManagement() {
                       required
                     >
                       {(technicianOnly ? ['Technician'] : INVITABLE_ROLES).map(r => (
-                        <option key={r} value={r}>{r}</option>
+                        <option key={r} value={r}>{roleLabel(r)}</option>
                       ))}
                     </select>
                     {technicianOnly && (
@@ -633,6 +618,25 @@ export default function UserManagement() {
                       </div>
                     )}
                   </div>
+
+                  {inviteRole === ADMIN_ROLE && (
+                    <div className="mb-3">
+                      <label htmlFor="invite-mobile" className="form-label text-muted fw-semibold">Mobile Number</label>
+                      <input
+                        id="invite-mobile"
+                        type="tel"
+                        className="form-control form-control-premium"
+                        value={inviteMobile}
+                        autoComplete="off"
+                        maxLength={14}
+                        onChange={(e) => setInviteMobile(e.target.value)}
+                        placeholder="9876543210"
+                      />
+                      <div className="form-text text-muted" style={{ fontSize: '0.78rem' }}>
+                        The admin's technicians call this number with "Call us".
+                      </div>
+                    </div>
+                  )}
 
                   <div className="mb-3">
                     <label className="form-label text-muted fw-semibold">Initial Password <span className="text-danger">*</span></label>
@@ -768,6 +772,24 @@ export default function UserManagement() {
                       required
                     />
                   </div>
+                  {editRole === ADMIN_ROLE && (
+                    <div className="mb-3">
+                      <label htmlFor="edit-mobile" className="form-label text-muted fw-semibold">Mobile Number</label>
+                      <input
+                        id="edit-mobile"
+                        type="tel"
+                        className="form-control form-control-premium"
+                        value={editMobile}
+                        autoComplete="off"
+                        maxLength={14}
+                        onChange={(e) => setEditMobile(e.target.value)}
+                        placeholder="9876543210"
+                      />
+                      <div className="form-text text-muted" style={{ fontSize: '0.78rem' }}>
+                        The admin's technicians call this number with "Call us".
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <div className="modal-footer border-top p-4">
                   <button type="button" className="btn btn-secondary px-4 py-2" onClick={() => guardEditForm(() => setShowEditModal(false))} disabled={editLoading}>Cancel</button>

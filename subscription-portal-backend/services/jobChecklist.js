@@ -271,7 +271,7 @@ async function linkDevice(conn, project, projectDeviceId, identifier, user) {
             await conn.query('UPDATE device_inventory SET imei_number = ? WHERE id = ?', [identifier, blank.id]);
             unit = { ...blank, imei_number: identifier };
         } else {
-            if (found.length === 0) throw problem(404, `No device with IMEI / serial ${identifier} in the inventory. Check the number, or ask your coordinator to add it.`);
+            if (found.length === 0) throw problem(404, `No device with IMEI / serial ${identifier} in the inventory. Check the number, or ask your admin to add it.`);
             const ofModel = found.filter(u => String(u.device_id) === String(device.device_model_id));
             if (ofModel.length === 0) throw problem(400, `This device is another type. The job needs ${device.device_name}.`);
             unit = ofModel.find(u => ['In Stock', 'Refurbished'].includes(u.status)) || ofModel[0];
@@ -314,7 +314,7 @@ const fittedOnVehicle = async (conn, project, modelId) => (await conn.query(`
 /** A replacement noted on a service job: it must be free, and of a type the vehicle has. */
 async function checkReplacement(conn, project, identifier) {
     const found = await findUnits(conn, identifier);
-    if (found.length === 0) throw problem(404, `No device with IMEI / serial ${identifier} in the inventory. Check the number, or ask your coordinator to add it.`);
+    if (found.length === 0) throw problem(404, `No device with IMEI / serial ${identifier} in the inventory. Check the number, or ask your admin to add it.`);
     const unit = found.find(u => ['In Stock', 'Refurbished'].includes(u.status)) || found[0];
     refuseIfNotInStock(unit, project, identifier);
     await refuseIfTaken(conn, project.id, unit, identifier);

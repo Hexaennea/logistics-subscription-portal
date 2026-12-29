@@ -51,12 +51,14 @@ router.get('/', verifyToken, requirePermission('notifications.view'), async (req
 });
 
 // ─── MARK NOTIFICATION AS READ ───────────────────────────────────────────────
-router.put('/:id/read', verifyToken, requirePermission('notifications.clear'), async (req, res) => {
+router.put('/:id/read', verifyToken, requirePermission('notifications.view'), async (req, res) => {
     const { id } = req.params;
     try {
+        // Only one this user can actually see
+        const filter = await visibleNotificationsFilter(req.user);
         await pool.query(
-            "UPDATE `portal_notifications` SET is_read = 1 WHERE id = ?",
-            [id]
+            `UPDATE \`portal_notifications\` n SET n.is_read = 1 WHERE n.id = ? AND ${filter.sql}`,
+            [id, ...filter.params]
         );
         res.json({ message: 'Notification marked as read' });
     } catch (err) {

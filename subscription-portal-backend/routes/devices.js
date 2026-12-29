@@ -1498,14 +1498,15 @@ router.post('/bulk-assign', verifyToken, requirePermission('devices.create'), as
                 inventory_id, device_id, imei_number, truck_id, customer_id: dev_customer_id,
                 sim_number, sim_provider_id, sim_source_id, sim_expiry_date,
                 purchase_date, expiry_duration, expiry_duration_type,
-                relay_status, sim_inventory_id, calibration,
+                relay_status, sim_inventory_id, calibration, extra_sim,
                 new_truck_number, new_truck_key, invoice_number, invoice_id
             } = dev;
 
             if (!inventory_id || !device_id || !imei_number || !purchase_date || !expiry_duration || !expiry_duration_type) {
                 throw new Error(`Missing required information for device at index ${i}`);
             }
-            if (sim_number && String(sim_number).trim() && !sim_expiry_date) {
+            // Optional for a SIM the coordinator added themselves (extra_sim)
+            if (sim_number && String(sim_number).trim() && !sim_expiry_date && extra_sim !== true) {
                 throw new Error(`SIM expiry date is required for the SIM on device ${imei_number}.`);
             }
 
@@ -1617,7 +1618,15 @@ router.post('/bulk-assign', verifyToken, requirePermission('devices.create'), as
                     // SIMs saved earlier in this loop with a sim_number are already in the count above;
                     // only ones saved without a number are invisible to it and tracked here.
                     const effectiveAssignedSims = totalAssignedHexigoSims + insertedHexigoSimsCount;
-                    if (totalInvoicedSims - effectiveAssignedSims <= 0) {
+                    // The coordinator added a company SIM to an invoice that has no SIM line at all
+                    const extraCompanySim = extra_sim === true && current_portal_invoice_id && totalInvoicedSims === 0;
+                    if (extraCompanySim) {
+                        const [[stockSim]] = await conn.query(
+                            "SELECT sim_number, status FROM device_inventory WHERE id = ? FOR UPDATE", [sim_inventory_id || null]);
+                        if (!stockSim || !['In Stock', 'Refurbished'].includes(stockSim.status) || stockSim.sim_number !== sim_number) {
+                            throw new Error('This company SIM is no longer in stock. Please select another SIM.');
+                        }
+                    } else if (totalInvoicedSims - effectiveAssignedSims <= 0) {
                         throw new Error(`Registration failed: This customer has reached their limit of invoiced Hexigo SIM cards (Invoiced: ${totalInvoicedSims}, Assigned: ${effectiveAssignedSims}).`);
                     }
                     if (!sim_number) insertedHexigoSimsCount++;

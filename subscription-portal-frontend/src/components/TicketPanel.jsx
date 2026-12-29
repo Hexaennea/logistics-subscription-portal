@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Offcanvas } from 'react-bootstrap';
 import axios from 'axios';
-import { Check, FileText, Lock, Paperclip, Pencil, Send, X } from 'lucide-react';
+import { Check, FileText, Lock, Paperclip, Pencil, RefreshCw, Send, X } from 'lucide-react';
 import { API_URL } from '../config';
 import { useAuth } from '../App';
-import { buildSteps, errorMessage } from '../pages/technician/jobHelpers';
+import useLiveData, { agoText, deviceStatus } from '../hooks/useLiveData';
+import { buildSteps, errorMessage, RELAY_SKIPPED } from '../pages/technician/jobHelpers';
 import { canChangeTechnician, statusOf, typeOf, TYPES } from '../utils/tickets';
 import { etaError, todayInputMin } from '../utils/validation';
 import { showToast } from '../utils/alerts';
+import { technicianLabel } from '../utils/technicians';
 import StepPhotos from './StepPhoto';
 import TicketStatusBadge from './TicketStatusBadge';
 import '../tickets.css';
@@ -195,9 +197,11 @@ const EVENTS = {
   Accepted: 'Technician accepted the job', 'In Progress': 'Work started', 'Waiting Approval': 'Submitted for review',
   'Changes Requested': 'Sent back for rework', Approved: 'Approved', Completed: 'Completed', 'Step Completed': 'Step completed', Cancelled: 'Cancelled'
 };
+// A technician who didn't take the job: saved as "Rejected by <name>: <reason>"
+const isRejection = (h) => h?.status === 'Assigned' && /^Rejected by /.test(h.remarks || '');
 export function Timeline({ history }) {
   const events = history.map((h, index) => ({
-    ...h, title: EVENTS[h.status] || (h.status !== 'Assigned' ? h.status : index === 0 ? 'Ticket raised' : 'Technician changed')
+    ...h, title: EVENTS[h.status] || (h.status !== 'Assigned' ? h.status : index === 0 ? 'Ticket raised' : isRejection(h) ? 'Technician rejected the job' : 'Technician changed')
   })).reverse(); // newest first
   return (
     <Section title="Timeline" aside={`${events.length} ${events.length === 1 ? 'event' : 'events'}`}>
@@ -211,6 +215,43 @@ export function Timeline({ history }) {
             </li>
           ))}
         </ol>
+      )}
+    </Section>
+  );
+}
+
+const tone = (good, text) => <span className={good ? 'rv-good' : 'rv-bad'}>{text}</span>;
+
+// What the fitted device reports now, refreshed every 30 seconds
+export function DeviceHealth({ job }) {
+  const { live, loading, fetching, error, reload } = useLiveData(job.id);
+  const relayStep = job.step_checklist?.steps.find(s => s.key === 'RELAY');
+  const relayTest = !relayStep || relayStep.status !== 'COMPLETED' ? 'Not done' : relayStep.notes === RELAY_SKIPPED ? 'Skipped' : 'Passed';
+  const sims = [...new Set((job.devicesToFit || []).map(d => d.sim_number).filter(Boolean))].join(', ');
+  const status = deviceStatus(live);
+  return (
+    <Section title="Device health" aside={<button type="button" className="btn btn-link btn-sm p-0" onClick={reload} disabled={fetching} aria-label="Reload device health"><RefreshCw size={15} /></button>}>
+      {loading ? <div className="placeholder-glow" role="status" aria-label="Loading device data"><span className="placeholder col-12 mb-2" /><span className="placeholder col-8" /></div> : (
+        <>
+          {error ? <p className="text-danger" role="alert">{error} <button type="button" className="btn btn-link btn-sm p-0 align-baseline" onClick={reload}>Retry</button></p>
+            : !live && <p className="tk-muted">No GPS data for this vehicle yet.</p>}
+          {live?.simulator && <p className="alert alert-warning py-2 px-3 small">Simulated test data, not the real device.</p>}
+          <dl className="tp-details">
+            {live && (
+              <>
+                <Detail label="Device status">{tone(status === 'Active', status)}</Detail>
+                <Detail label="Last packet">{agoText(live.age)}</Detail>
+                <Detail label="Power">{tone(live.external_power, live.external_power ? 'True' : 'False')}</Detail>
+                <Detail label="Ignition">{live.ignition === null ? 'Unknown' : live.ignition ? 'On' : 'Off'}</Detail>
+                <Detail label="Relay">{{ off: 'Normal', on: tone(false, 'Engine cut') }[live.relay_status] || 'Not reported'}</Detail>
+              </>
+            )}
+            {job.step_checklist && <Detail label="Relay test">{relayTest}</Detail>}
+            {live && <Detail label="Fuel sensor">{live.fuel_sensor === 'Error' ? tone(false, 'Error') : live.fuel_sensor}</Detail>}
+            <Detail label="SIM">{sims}</Detail>
+            {live && <Detail label="Location" wide>{live.place || (live.latitude !== null ? `${live.latitude.toFixed(5)}, ${live.longitude.toFixed(5)}` : 'No GPS fix')}</Detail>}
+          </dl>
+        </>
       )}
     </Section>
   );
@@ -422,6 +463,8 @@ function TicketInfo({ job, pickTechnician, refresh, onChanged, onClose }) {
 
   const options = (technicians || []).filter(t => String(t.id) !== String(job.technician_id));
   const raised = job.history?.[0];
+  const lastEvent = (job.history || []).at(-1);
+  const rejection = status === 'needs_technician' && isRejection(lastEvent) && lastEvent;
   const lastRework = status === 'rework' && [...(job.history || [])].reverse().find(h => h.status === 'Changes Requested');
   return (
     <>
@@ -431,6 +474,7 @@ function TicketInfo({ job, pickTechnician, refresh, onChanged, onClose }) {
           <TicketStatusBadge row={{ status, type }} />
           {canAssign && <button type="button" className="btn btn-outline-secondary btn-sm ms-auto d-inline-flex align-items-center gap-1" onClick={() => setMode('edit')}><Pencil size={14} /> Edit</button>}
         </div>
+        {rejection && <div className="alert alert-danger py-2 px-3 mb-0 small"><strong>{rejection.remarks}</strong><span className="d-block">Choose another technician below.</span></div>}
         {lastRework?.remarks && <div className="alert alert-danger py-2 px-3 mb-0 small"><strong>Sent back:</strong> {lastRework.remarks}</div>}
 
         <dl className="tp-details">
@@ -450,12 +494,13 @@ function TicketInfo({ job, pickTechnician, refresh, onChanged, onClose }) {
             {job.technician_id ? 'Change technician (the new one accepts the job again)' : 'Assign technician'}
             <select ref={technicianSelect} className="form-select" value={technicianId} onChange={e => { setTechnicianId(e.target.value); setError(''); }} disabled={technicians === null}>
               <option value="">{technicians === null ? 'Loading technicians...' : options.length ? 'Choose a technician' : 'No active technicians'}</option>
-              {options.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              {options.map(t => <option key={t.id} value={t.id}>{technicianLabel(t)}</option>)}
             </select>
           </label>
         )}
         {error && <p className="text-danger small mb-0" role="alert">{error}</p>}
 
+        {status === 'closed' && job.truck_number && <DeviceHealth job={job} />}
         <CustomerSection job={job} />
         <InvoiceSection job={job} />
         <Steps job={job} steps={steps} />

@@ -59,7 +59,7 @@ router.post('/', verifyToken, handleOptionalUpload, async (req, res) => {
                 [received_by, RECEIVED_BY_ROLES]
             );
             if (!receiver) {
-                return res.status(400).json({ success: false, message: 'Received By must be an active Super Admin, Sales Admin or Project Coordinator' });
+                return res.status(400).json({ success: false, message: 'Received By must be an active Super Admin, Sales Admin or Admin' });
             }
             receivedBy = receiver.id;
         }

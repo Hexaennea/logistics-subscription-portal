@@ -1057,7 +1057,7 @@ export default function Invoices() {
           headers: { Authorization: `Bearer ${token}` }
         });
         const notes = [
-          res.data?.coordinatorRemoved && 'Please assign the Project Coordinator again.',
+          res.data?.coordinatorRemoved && 'Please assign the Admin again.',
           res.data?.developerRemoved && 'The Developer was removed because the invoice no longer has subscriptions.'
         ].filter(Boolean);
         showModal('Success', notes.length ? `Invoice updated. ${notes.join(' ')}` : 'Invoice updated successfully!');
@@ -1248,8 +1248,8 @@ export default function Invoices() {
         <div className="d-flex flex-column gap-1">
           {row.has_device > 0 && (
             row.assigned_coordinator_name ?
-              <div className="d-flex flex-column"><span className="fw-bold" style={{ fontSize: '0.8rem' }}>C: {row.assigned_coordinator_name}</span><span className="text-muted" style={{ fontSize: '0.7rem' }}>{row.estimated_completion_date ? 'ETA: ' + new Date(row.estimated_completion_date).toLocaleDateString() : 'No ETA'}</span><span style={{ fontSize: '0.65rem', width: 'fit-content' }} className={'badge rounded-pill ' + (row.coordinator_status === 'completed' ? 'bg-success' : (row.coordinator_status === 'in_progress' ? 'bg-primary' : 'bg-warning text-dark'))}>{row.coordinator_status || 'pending'}</span></div>
-              : <span className="text-muted fst-italic" style={{ fontSize: '0.8rem' }}>C: Unassigned</span>
+              <div className="d-flex flex-column"><span className="fw-bold" style={{ fontSize: '0.8rem' }}>A: {row.assigned_coordinator_name}</span><span className="text-muted" style={{ fontSize: '0.7rem' }}>{row.estimated_completion_date ? 'ETA: ' + new Date(row.estimated_completion_date).toLocaleDateString() : 'No ETA'}</span><span style={{ fontSize: '0.65rem', width: 'fit-content' }} className={'badge rounded-pill ' + (row.coordinator_status === 'completed' ? 'bg-success' : (row.coordinator_status === 'in_progress' ? 'bg-primary' : 'bg-warning text-dark'))}>{row.coordinator_status || 'pending'}</span></div>
+              : <span className="text-muted fst-italic" style={{ fontSize: '0.8rem' }}>A: Unassigned</span>
           )}
           {row.has_subscription > 0 && (
             row.assigned_developer_name ?
@@ -1746,7 +1746,7 @@ export default function Invoices() {
                                 {inv.assigned_coordinator_id && (
                                   <div className="text-muted mb-1 d-flex align-items-center" style={{ fontSize: '0.85rem' }} title={`Project Coordinator: ${inv.assigned_coordinator_name || ''}`}>
                                     <User size={12} className="me-1 flex-shrink-0" />
-                                    <span className="text-truncate"><span className="text-secondary">Coordinator:</span> <span className="text-dark">{inv.assigned_coordinator_name}</span></span>
+                                    <span className="text-truncate"><span className="text-secondary">Admin:</span> <span className="text-dark">{inv.assigned_coordinator_name}</span></span>
                                   </div>
                                 )}
                                 {inv.assigned_developer_id && (

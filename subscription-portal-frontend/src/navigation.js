@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Package, Users, CreditCard, UserSquare2, History, Contact, Box,
-  FileText, ReceiptText, Smartphone, HardHat, Settings, Boxes, ClipboardList, ClipboardCheck, Wrench, Code, Layers, Cpu
+  FileClock, FileText, ReceiptText, Smartphone, HardHat, Settings, Boxes, ClipboardList, ClipboardCheck, Wrench, Code, Layers, Cpu
 } from 'lucide-react';
 
 // Roles that can open the Customer Dashboard (the backend enforces the same list)
@@ -24,7 +24,7 @@ export const navigation = [
       { path: '/customer-users', label: 'Subscriptions', icon: Contact, permission: 'customers.view' },
       { path: '/plans', label: 'Subscription Plans', icon: Package, permission: 'plans.view' },
       { path: '/purchases', label: 'Purchases & Renewals', icon: CreditCard, permission: 'purchases.view' },
-      { path: '/device-app-users', label: 'Device App Logins', icon: Smartphone, permission: 'devices.view' },
+      { path: '/device-app-users', label: 'Device App Logins', icon: Smartphone, permission: 'devices.view', badge: 'app_logins' },
     ],
   },
   {
@@ -32,6 +32,7 @@ export const navigation = [
     items: [
       { path: '/invoices', label: 'Invoices', icon: FileText, permission: 'invoices.view', hideForRoles: ['Project Coordinator'] },
       { path: '/proforma-invoices', label: 'Proforma Invoices', icon: ReceiptText, permission: 'invoices.view', hideForRoles: ['Project Coordinator'] },
+      { path: '/invoice-requests', label: 'Invoice Requests', icon: FileClock, roles: ['Super Admin'], badge: 'invoice_requests' },
     ],
   },
   {
@@ -40,7 +41,7 @@ export const navigation = [
       { path: '/projects', label: 'Installation Projects', roleLabels: { 'Project Coordinator': 'Tickets', Technician: 'Tickets' }, icon: ClipboardList, permission: 'projects.view', badge: 'needs_technician' },
       { path: '/tickets-review', label: 'Tickets Review', icon: ClipboardCheck, permission: 'projects.view', badge: 'in_review' },
       { path: '/technician-board', label: 'Technician Board', icon: Wrench, permission: 'projects.technician', hideForRoles: ['Developer'] },
-      { path: '/developer-board', label: 'Developer Board', icon: Code, hideForRoles: ['Support Team', 'Technician', 'Project Coordinator'] },
+      { path: '/developer-board', label: 'Developer Board', icon: Code, hideForRoles: ['Super Admin', 'Support Team', 'Technician', 'Project Coordinator'] },
     ],
   },
   {

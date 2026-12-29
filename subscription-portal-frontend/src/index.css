@@ -1488,6 +1488,12 @@ input, textarea { caret-color: var(--primary); }
   background-color: var(--bg-tertiary);
   transform: translateX(2px);
 }
+/* A notification that opens a page: its title button covers the whole item, except the clear button */
+.notification-open { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
+.notification-open::after { content: ''; position: absolute; inset: 0; border-radius: 10px; }
+.notification-open:focus-visible { outline: none; }
+.notification-open:focus-visible::after { outline: 2px solid var(--primary); }
+.notification-item .notification-dismiss { position: relative; z-index: 1; }
 /* Unread: tinted background with an accent bar on the left */
 .notification-item.is-unread { background-color: var(--primary-light); }
 .notification-item.is-unread::before {
