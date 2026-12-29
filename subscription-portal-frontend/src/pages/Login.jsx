@@ -73,7 +73,7 @@ export default function Login() {
         <form onSubmit={handleSubmit(onSubmit)}>
           {/* Email */}
           <div className="mb-3">
-            <label className="form-label text-muted fw-semibold" style={{ fontSize: '0.8rem' }}>Email Address</label>
+            <label htmlFor="login-email" className="form-label text-muted fw-semibold" style={{ fontSize: '0.8rem' }}>Email Address</label>
             <div className="position-relative">
               <Mail
                 className="position-absolute text-muted"
@@ -81,7 +81,10 @@ export default function Login() {
                 style={{ left: '12px', top: '50%', transform: 'translateY(-50%)' }}
               />
               <input
+                id="login-email"
                 type="email"
+                autoComplete="username"
+                enterKeyHint="next"
                 className={`form-control form-control-premium placeholder-light ps-5 ${errors.email ? 'is-invalid' : ''}`}
                 placeholder="name@company.com"
                 {...register('email', {
@@ -100,7 +103,7 @@ export default function Login() {
           {/* Password */}
           <div className="mb-4">
             <div className="d-flex justify-content-between align-items-center mb-1">
-              <label className="form-label text-muted fw-semibold mb-0" style={{ fontSize: '0.8rem' }}>Password</label>
+              <label htmlFor="login-password" className="form-label text-muted fw-semibold mb-0" style={{ fontSize: '0.8rem' }}>Password</label>
             </div>
             <div className="position-relative">
               <Lock
@@ -109,7 +112,13 @@ export default function Login() {
                 style={{ left: '12px', top: '50%', transform: 'translateY(-50%)' }}
               />
               <input
+                id="login-password"
                 type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="go"
                 className={`form-control form-control-premium placeholder-light ps-5 ${errors.password ? 'is-invalid' : 'pe-5'}`}
                 // When invalid, shift Bootstrap's red "!" icon left so it sits beside (not under) the eye toggle
                 style={errors.password ? { paddingRight: '4.5rem', backgroundPosition: 'right 2.75rem center' } : undefined}
@@ -121,8 +130,8 @@ export default function Login() {
               />
               <button
                 type="button"
-                className="btn btn-link text-decoration-none p-0 position-absolute text-secondary"
-                style={{ right: '12px', top: '50%', transform: 'translateY(-50%)' }}
+                className="btn btn-link text-decoration-none p-0 text-secondary login-eye"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
                 onClick={() => setShowPassword(!showPassword)}
               >
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -148,7 +157,7 @@ export default function Login() {
           </button>
         </form>
 
-        <div className="text-center mt-4">
+        <div className="text-center mt-4 login-help">
           <span className="text-muted" style={{ fontSize: '0.75rem' }}>
             Forgot your password? Ask your admin to reset it.
           </span>
