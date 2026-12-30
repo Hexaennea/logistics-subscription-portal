@@ -38,12 +38,16 @@ async function getPaidAmount(invoiceId) {
     return parseFloat(row.paid) || 0;
 }
 
+// doc_url is "gs://bucket/folder/file.pdf"; the bucket needs only "folder/file.pdf"
+const storedPdfName = (docUrl) => docUrl.replace(/^gs:\/\/[^/]+\//, '');
+
 // A stored PDF is out of date when the payments printed on it differ from those received (e.g.
 // invoices already part-paid before Amount Paid / Balance Due were printed), or when a paid
-// invoice's PDF was made with an older layout of those rows
-async function isStoredPdfStale(invoiceId, gcsPath) {
+// invoice's PDF was made with an older layout of those rows, or when the invoice was cancelled or
+// reactivated since
+async function isStoredPdfStale(invoiceId, gcsPath, cancelled) {
     const [paid, printed] = await Promise.all([getPaidAmount(invoiceId), getStoredPdfInfo(gcsPath)]);
-    return Math.abs(paid - printed.paidAmount) > 0.005 || (paid > 0 && printed.paymentLayout !== PAYMENT_LAYOUT_VERSION);
+    return cancelled !== printed.cancelled || Math.abs(paid - printed.paidAmount) > 0.005 || (paid > 0 && printed.paymentLayout !== PAYMENT_LAYOUT_VERSION);
 }
 
 // Inserts the line items of an invoice (used by create and update)
@@ -1187,10 +1191,11 @@ router.post('/:id/send-email', verifyToken, blockCoordinator, async (req, res) =
         const docNum = invoice.invoice_number;
 
         let pdfUrl = invoice.doc_url;
-        // The emailed link points at the stored file, so bring its payment details up to date first
+        // The emailed link points at the stored file, so bring it up to date first
         if (pdfUrl && pdfUrl.startsWith('gs://')) {
             try {
-                if (await isStoredPdfStale(id, pdfUrl)) await regenerateSingleInvoicePDF(id);
+                // A file that can't be read (missing) is made again too
+                if (await isStoredPdfStale(id, pdfUrl, invoice.status === 'cancelled').catch(() => true)) await regenerateSingleInvoicePDF(id);
             } catch (e) {
                 console.error('Failed to refresh invoice PDF before email:', e.message);
             }
@@ -1198,7 +1203,7 @@ router.post('/:id/send-email', verifyToken, blockCoordinator, async (req, res) =
         if (pdfUrl && !pdfUrl.startsWith('http')) {
             try {
                 const { bucket } = require('../services/gcs');
-                const [signedUrl] = await bucket.file(pdfUrl).getSignedUrl({
+                const [signedUrl] = await bucket.file(storedPdfName(pdfUrl)).getSignedUrl({
                     version: 'v4',
                     action: 'read',
                     expires: Date.now() + 7 * 24 * 60 * 60 * 1000, // 7 days valid for link in email
@@ -1513,6 +1518,7 @@ async function regenerateSingleInvoicePDF(id, { upload = true, htmlOnly = false 
         netTotal: grandTotal.toFixed(2),
         roundOff: roundOff.toFixed(2),
         paidAmount: await getPaidAmount(id),
+        cancelled: invoice.status === 'cancelled', // marks every page CANCELLED
         termsAndConditions: invoice.terms_conditions || null,
         items: lineItems
     };
@@ -1639,37 +1645,11 @@ router.put('/:id/cancel', verifyToken, blockCoordinator, async (req, res) => {
             [id]
         );
 
-        // Watermark the PDF as CANCELLED
-        if (invoice.doc_url && !invoice.doc_url.startsWith('http')) {
-            try {
-                const { bucket } = require('../services/gcs');
-                const file = bucket.file(invoice.doc_url);
-                const [exists] = await file.exists();
-                if (exists) {
-                    const [buffer] = await file.download();
-                    const { PDFDocument, rgb, degrees } = require('pdf-lib');
-                    const pdfDoc = await PDFDocument.load(buffer);
-                    const pages = pdfDoc.getPages();
-                    for (const page of pages) {
-                        const { width, height } = page.getSize();
-                        page.drawText('CANCELLED', {
-                            x: width / 2 - 250,
-                            y: height / 2 - 100,
-                            size: 100,
-                            color: rgb(0.9, 0.1, 0.1),
-                            opacity: 0.4,
-                            rotate: degrees(45),
-                        });
-                    }
-                    const modifiedPdfBytes = await pdfDoc.save();
-                    await file.save(modifiedPdfBytes, {
-                        contentType: 'application/pdf',
-                        resumable: false
-                    });
-                }
-            } catch (err) {
-                console.error('Error watermarking cancelled PDF:', err);
-            }
+        // Make the stored PDF again, now marked CANCELLED
+        try {
+            await regenerateSingleInvoicePDF(id);
+        } catch (err) {
+            console.error('Error marking the stored PDF as cancelled:', err);
         }
 
         await logActivity(req.user?.id, req.user?.email, 'invoice_cancelled', { invoiceId: id, invoiceNumber: invoice.invoice_number }, req.ip);
@@ -2599,7 +2579,7 @@ router.delete('/:id', verifyToken, blockCoordinator, async (req, res) => {
         if (invoice.doc_url && !invoice.doc_url.startsWith('http')) {
             try {
                 const { bucket } = require('../services/gcs');
-                await bucket.file(invoice.doc_url).delete();
+                await bucket.file(storedPdfName(invoice.doc_url)).delete();
             } catch (err) {
                 console.error('Error deleting PDF from GCS:', err.message);
             }

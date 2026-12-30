@@ -257,6 +257,26 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
     setPreviewLoading(false);
   };
 
+  // Saves the PDF file, made by the backend from the current data, to share with the customer
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const handleDownloadPdf = async () => {
+    setDownloadingPdf(true);
+    try {
+      const { data } = await axios.get(`${API_URL}/invoices/${invoice.id}/pdf`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` }, responseType: 'blob'
+      });
+      const url = URL.createObjectURL(data);
+      downloadPdf({ url, fileName: `${invoice.invoice_number}.pdf` });
+      setTimeout(() => URL.revokeObjectURL(url), 60000); // after the browser has saved it
+      showToast(`${invoice.invoice_number}.pdf downloaded`);
+    } catch (err) {
+      console.error('Failed to download the PDF:', err);
+      showToast('Failed to download the PDF. Please try again.', 'danger');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
   // Sections start in their loading state: the page renders at once and each one fills in when its data arrives
   const [transactions, setTransactions] = useState([]);
   const [loadingTransactions, setLoadingTransactions] = useState(true);
@@ -1188,8 +1208,17 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
           </div>
         </div>
 
-        {/* Top-Right Header Actions: [Send via Email] [Edit] [Convert to Invoice] [⋮] */}
+        {/* Top-Right Header Actions: [Download PDF] [Send via Email] [Edit] [Convert to Invoice] [⋮] */}
         <div className="d-flex align-items-center gap-2 flex-wrap">
+          {isProforma && (
+            <button
+              className="btn btn-outline-primary btn-sm rounded-pill fw-semibold d-flex align-items-center gap-2 px-3 py-1.5 shadow-sm"
+              disabled={downloadingPdf}
+              onClick={handleDownloadPdf}
+            >
+              {downloadingPdf ? <Loader2 size={14} className="spin" /> : <Download size={14} />} {downloadingPdf ? 'Downloading…' : 'Download PDF'}
+            </button>
+          )}
           {!readOnly && (<>
             {invoice.status !== 'cancelled' && (
               <button
