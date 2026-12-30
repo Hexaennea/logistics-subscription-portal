@@ -36,6 +36,7 @@ import ProjectDetails from './pages/ProjectDetails';
 import DeveloperBoard from './pages/DeveloperBoard';
 import CustomerDashboard from './pages/CustomerDashboard';
 import Technicians from './pages/Technicians';
+import StaffList from './pages/StaffList';
 import MyTickets from './pages/technician/MyTickets';
 import MyInventory from './pages/technician/MyInventory';
 import TechnicianSettings from './pages/technician/TechnicianSettings';
@@ -265,6 +266,14 @@ function AppContent() {
           <TechnicianSettings onSignOut={() => setSignOutOpen(true)} />
         </ProtectedRoute>
       } />
+
+      {['sales', 'admin'].map(kind => (
+        <Route key={kind} path={`/staff/${kind}`} element={
+          <ProtectedRoute roles={['Super Admin']}>
+            <StaffList key={kind} kind={kind} />
+          </ProtectedRoute>
+        } />
+      ))}
 
       <Route path="/technicians" element={
         <ProtectedRoute permission="users.view">

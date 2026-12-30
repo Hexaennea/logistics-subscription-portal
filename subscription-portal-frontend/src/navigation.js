@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Package, Users, CreditCard, UserSquare2, History, Contact, Box,
-  FileClock, FileText, ReceiptText, Smartphone, HardHat, Settings, Boxes, ClipboardList, ClipboardCheck, Wrench, Code, Layers, Cpu
+  FileClock, FileText, ReceiptText, Smartphone, HardHat, Settings, Boxes, ClipboardList, ClipboardCheck, Wrench, Code, Layers, Cpu, ShoppingCart, UserRoundCheck
 } from 'lucide-react';
 
 // Roles that can open the Customer Dashboard (the backend enforces the same list)
@@ -47,6 +47,8 @@ export const navigation = [
   {
     title: 'Staff',
     items: [
+      { path: '/staff/sales', label: 'Sales', icon: ShoppingCart, roles: ['Super Admin'] },
+      { path: '/staff/admin', label: 'Admin', icon: UserRoundCheck, roles: ['Super Admin'] },
       { path: '/technicians', label: 'Technicians', icon: HardHat, permission: 'users.view', hideForRoles: ['Technician'] },
     ],
   },
