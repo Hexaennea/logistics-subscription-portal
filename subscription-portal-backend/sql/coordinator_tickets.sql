@@ -1,4 +1,4 @@
--- Tickets and Tickets Review of the Project Coordinator.
+-- Tickets and Tickets Review of the Admin.
 -- Adds columns to three existing tables, no new table. The ticket ID is the invoice number. No existing row or column is changed
 -- or removed; old jobs keep working. Run it once.
 

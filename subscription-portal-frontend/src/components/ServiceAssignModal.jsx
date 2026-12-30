@@ -45,7 +45,7 @@ export default function ServiceAssignModal({ invoice, onClose, onAssigned, embed
       // Same ETA format as the device assignment flow: browser local time → UTC 'YYYY-MM-DD HH:MM:SS'
       const payload = { ...form, eta: new Date(form.eta).toISOString().slice(0, 19).replace('T', ' ') };
       await axios.post(`${API_URL}/invoices/${invoice.id}/service-project`, payload, authHeaders());
-      showToast('Technician assigned', `${invoice.invoice_number} is now in ${user?.role === 'Project Coordinator' ? 'Tickets' : 'Installation Projects'}`, 'success');
+      showToast('Technician assigned', `${invoice.invoice_number} is now in ${['Super Admin', 'Admin'].includes(user?.role) ? 'Tickets' : 'Installation Projects'}`, 'success');
       onAssigned();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to assign technician');

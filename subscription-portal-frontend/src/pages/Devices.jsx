@@ -229,7 +229,7 @@ export default function Devices() {
   const processedPendingAssignments = useMemo(() => {
     let processed = (pendingAssignments || [])
       // Show invoices with devices left to assign or service work not yet completed,
-      // AND a Project Coordinator assigned
+      // AND an Admin assigned
       .filter(assignment => {
         const invStatus = String(assignment.status || '').toLowerCase();
         if (['declined', 'rejected', 'cancelled', 'converted'].includes(invStatus)) {

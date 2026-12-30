@@ -69,7 +69,7 @@ export default function Technicians() {
       <div className="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-4">
         <div>
           <h2 className="fw-extrabold text-primary mb-1 d-flex align-items-center gap-2"><HardHat size={28} /> Technicians</h2>
-          <p className="text-muted mb-0">{user?.role === 'Project Coordinator' ? 'Work each technician has on your tickets' : 'Workload of each technician'}</p>
+          <p className="text-muted mb-0">{user?.role === 'Admin' ? 'Work each technician has on your tickets' : 'Workload of each technician'}</p>
         </div>
         {checkPermission('users.invite') ? (
           <Link to="/users" className="btn btn-primary d-flex align-items-center gap-2"><UserPlus size={16} /> Add technician</Link>

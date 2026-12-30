@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, CircleCheck, Download, FileSpreadsheet, Lock, MessageCircle, Phone, RefreshCw, Trash2, X } from 'lucide-react';
 import PhotoInput, { UploadedFileButton } from '../../components/PhotoInput';
 import { CALIBRATION_FILE_ACCEPT, downloadCalibrationTemplate, parseCalibrationFile } from '../../utils/parseCalibrationFile';
 import ChecklistStep from './ChecklistStep';
+import JobChat from './JobChat';
 import RejectForm from './RejectForm';
 import { ErrorCard, JobStatus, ListLoading } from './TechnicianUi';
 import {
@@ -23,6 +23,7 @@ export default function JobScreen({ jobId, onClose }) {
   const [refreshing, setRefreshing] = useState(false);
   const [working, setWorking] = useState(false); // on the steps instead of the job details
   const [submitted, setSubmitted] = useState(false);
+  const [chatting, setChatting] = useState(false);
   const opened = useRef(false);
 
   const load = useCallback(async () => {
@@ -72,7 +73,7 @@ export default function JobScreen({ jobId, onClose }) {
               <button type="button" className="tech-icon-btn" onClick={() => (working && canWork ? setWorking(false) : onClose())} aria-label="Back"><ArrowLeft size={20} /></button>
               <h2 className="text-truncate">{job ? `${vehicleName(job)}${(job.truck_number && WORKFLOWS[job.step_checklist?.workflow]) || ''}` : 'Job'}</h2>
               <button type="button" className="tech-icon-btn" onClick={load} disabled={refreshing} aria-label="Refresh"><RefreshCw size={19} className={refreshing ? 'tech-spin' : ''} /></button>
-              {job && <Link className="tech-icon-btn" to={`/projects/${job.id}`} aria-label="Chat and history"><MessageCircle size={19} /></Link>}
+              {job && <button type="button" className="tech-icon-btn" onClick={() => setChatting(true)} aria-label="Chat"><MessageCircle size={19} /></button>}
               {job?.customer_phone && <a className="tech-icon-btn call" href={`tel:${job.customer_phone}`} aria-label={`Call ${job.customer_name}`}><Phone size={18} /></a>}
             </header>
             {!job ? (
@@ -82,6 +83,7 @@ export default function JobScreen({ jobId, onClose }) {
             ) : (
               <Overview job={job} reload={load} onWork={() => setWorking(true)} onClose={onClose} />
             )}
+            {job && chatting && <JobChat job={job} onClose={() => setChatting(false)} />}
           </>
         )}
       </div>

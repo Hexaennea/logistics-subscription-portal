@@ -3,10 +3,11 @@ const bcrypt = require('bcrypt');
 const { v4: uuidv4 } = require('uuid');
 const pool = require('../config/db');
 const { createToken, verifyToken, requirePermission, userHasPermission, getRolePermissions, clearPermissionsCache, clearUserCache } = require('../middleware/auth');
+const { roleName, savedNames } = require('../utils/roles');
 
 // Roles a portal user can hold
-const VALID_PORTAL_ROLES = ['Super Admin', 'Sales Admin', 'Sales Executive', 'Support Team', 'Technician', 'Project Coordinator', 'Developer', 'Read Only Viewer'];
-// The only role a user with just "users.invite_technician" (e.g. Project Coordinator) may create
+const VALID_PORTAL_ROLES = ['Super Admin', 'Sales Admin', 'Sales Executive', 'Support Team', 'Technician', 'Admin', 'Developer', 'Read Only Viewer'];
+// The only role a user with just "users.invite_technician" (e.g. Admin) may create
 const TECHNICIAN_ROLE = 'Technician';
 const { logActivity } = require('../config/helpers');
 const { withMobileNumbers, readMobileNumber, saveMobileNumber } = require('../services/staffPhone');
@@ -61,7 +62,7 @@ router.post('/login', async (req, res) => {
                 id: user.id,
                 email: user.email,
                 name: user.name,
-                role: user.role
+                role: roleName(user.role)
             }
         });
     } catch (err) {
@@ -134,7 +135,7 @@ router.post('/logout', verifyToken, async (req, res) => {
 // ─── GET PORTAL USERS ────────────────────────────────────────────────────────
 router.get('/users', verifyToken, requirePermission(['users.view', 'users.invite_technician']), async (req, res) => {
     try {
-        // Technician-only users (can invite technicians but not any role, e.g. Project Coordinator)
+        // Technician-only users (can invite technicians but not any role, e.g. Admin)
         // see the technician list only, even if they also hold users.view
         const canInviteAnyRole = await userHasPermission(req.user, 'users.invite');
         const canInviteTechnician = await userHasPermission(req.user, 'users.invite_technician');
@@ -148,7 +149,7 @@ router.get('/users', verifyToken, requirePermission(['users.view', 'users.invite
                 "SELECT id, email, name, role, is_active, is_online, created_at FROM `portal_users` WHERE role = ? ORDER BY created_at DESC",
                 [TECHNICIAN_ROLE]
             );
-        res.json(await withMobileNumbers(rows));
+        res.json(await withMobileNumbers(rows.map(u => ({ ...u, role: roleName(u.role) }))));
     } catch (err) {
         console.error("Fetch users error:", err.message);
         res.status(500).json({ message: 'Internal server error fetching users' });
@@ -163,7 +164,7 @@ router.get('/users/assignable', verifyToken, async (req, res) => {
         const [rows] = await pool.query(
             "SELECT id, email, name, role, is_active, is_online FROM `portal_users` WHERE is_active = 1 ORDER BY name ASC"
         );
-        res.json(rows);
+        res.json(rows.map(u => ({ ...u, role: roleName(u.role) })));
     } catch (err) {
         console.error("Fetch assignable users error:", err.message);
         res.status(500).json({ message: 'Internal server error fetching users' });
@@ -220,7 +221,7 @@ router.post('/users', verifyToken, requirePermission(['users.invite', 'users.inv
     }
 });
 
-// Full permission → any user; 'users.invite_technician' (e.g. Project Coordinator) → Technician accounts only
+// Full permission → any user; 'users.invite_technician' (e.g. Admin) → Technician accounts only
 const allowTechnicianManager = (fullPermission) => async (req, res, next) => {
     try {
         if (await userHasPermission(req.user, fullPermission)) return next();
@@ -310,7 +311,7 @@ router.put('/users/:id/role', verifyToken, requirePermission('users.status'), as
     const { id } = req.params;
     const { role } = req.body;
 
-    const validRoles = ['Super Admin', 'Sales Admin', 'Sales Executive', 'Support Team', 'Technician', 'Project Coordinator', 'Developer', 'Read Only Viewer'];
+    const validRoles = ['Super Admin', 'Sales Admin', 'Sales Executive', 'Support Team', 'Technician', 'Admin', 'Developer', 'Read Only Viewer'];
     if (!role || !validRoles.includes(role)) {
         return res.status(400).json({ message: 'Invalid role selection' });
     }
@@ -332,7 +333,7 @@ router.put('/users/:id/role', verifyToken, requirePermission('users.status'), as
         );
         clearUserCache(id);
 
-        await logActivity(req.user.id, req.user.email, 'user_role_updated', { user_id: id, email: userCheck[0].email, oldRole: userCheck[0].role, newRole: role }, req.ip);
+        await logActivity(req.user.id, req.user.email, 'user_role_updated', { user_id: id, email: userCheck[0].email, oldRole: roleName(userCheck[0].role), newRole: role }, req.ip);
 
         res.json({ message: 'User role updated successfully' });
     } catch (err) {
@@ -373,8 +374,9 @@ router.get('/roles', verifyToken, requirePermission('users.view'), async (req, r
     try {
         const [rows] = await pool.query("SELECT * FROM `portal_role_permissions`");
         const rolesObj = {};
-        rows.forEach(r => {
-            rolesObj[r.role] = typeof r.permissions === 'string' ? JSON.parse(r.permissions) : r.permissions;
+        // 'Admin' wins over a row saved under its old name
+        rows.sort((a, b) => (a.role === roleName(a.role)) - (b.role === roleName(b.role))).forEach(r => {
+            rolesObj[roleName(r.role)] = typeof r.permissions === 'string' ? JSON.parse(r.permissions) : r.permissions;
         });
         res.json(rolesObj);
     } catch (err) {
@@ -398,16 +400,16 @@ router.put('/roles/permissions', verifyToken, requirePermission('users.invite'),
 
     try {
         const permissionsString = JSON.stringify(permissions);
-        await pool.query(
-            "INSERT INTO `portal_role_permissions` (role, permissions) VALUES (?, ?) ON DUPLICATE KEY UPDATE permissions = ?",
-            [role, permissionsString, permissionsString]
-        );
+        const [saved] = await pool.query("UPDATE `portal_role_permissions` SET permissions = ? WHERE role IN (?)", [permissionsString, savedNames(role)]);
+        if (saved.affectedRows === 0) {
+            await pool.query("INSERT INTO `portal_role_permissions` (role, permissions) VALUES (?, ?)", [role, permissionsString]);
+        }
 
         clearPermissionsCache(role);
 
         await logActivity(req.user.id, req.user.email, 'role_permissions_updated', { role, permissions }, req.ip);
 
-        res.json({ message: `Permissions for role ${role === 'Project Coordinator' ? 'Admin' : role} updated successfully` });
+        res.json({ message: `Permissions for role ${role} updated successfully` });
     } catch (err) {
         console.error("Update permissions error:", err.message);
         res.status(500).json({ message: 'Internal server error updating role permissions' });

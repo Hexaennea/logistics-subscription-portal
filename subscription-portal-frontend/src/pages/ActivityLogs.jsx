@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { roleLabel } from '../utils/roles';
+import { roleName } from '../utils/roles';
 import { 
   History, 
   Search, 
@@ -87,7 +87,7 @@ export default function ActivityLogs() {
         if (d.companyName) summaryText += `Client: ${d.companyName} `;
         if (d.price) summaryText += `Price: ₹${d.price} `;
         if (d.invitee) summaryText += `Invited: ${d.invitee} `;
-        if (d.newRole) summaryText += `New Role: ${roleLabel(d.newRole)} `;
+        if (d.newRole) summaryText += `New Role: ${roleName(d.newRole)} `;
         if (d.newEndsAt) summaryText += `Extended to: ${new Date(d.newEndsAt).toLocaleDateString('en-IN')} `;
         if (d.type) summaryText += `Addon: ${d.type} (Qty: ${d.quantity || 1}) `;
         if (d.ip) summaryText += `IP: ${d.ip}`;

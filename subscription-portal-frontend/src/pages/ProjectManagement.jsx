@@ -42,8 +42,8 @@ const CONFIRM_ACTIONS = {
 const ONGOING_STATUSES = ['Assigned', 'Accepted', 'In Progress', 'Changes Requested'];
 
 // reviewOnly: the Tickets Review page, with only the jobs technicians submitted for approval.
-// reviewPage (Super Admin, Project Coordinator): a submitted job opens on its Review page, where it is approved or sent back.
-// withOngoing (the Project Coordinator's page): also lists the jobs technicians are still working on,
+// reviewPage (Super Admin, Admin): a submitted job opens on its Review page, where it is approved or sent back.
+// withOngoing (the Admin's page): also lists the jobs technicians are still working on,
 // below the submitted ones, and opens a job in the ticket panel
 export default function ProjectManagement({ reviewOnly = false, reviewPage = false, withOngoing = false }) {
   const [projects, setProjects] = useState([]);

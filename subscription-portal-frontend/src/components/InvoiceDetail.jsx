@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { roleLabel } from '../utils/roles';
+import { roleName } from '../utils/roles';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
@@ -26,7 +26,7 @@ const PAYMENT_MODE_LABELS = Object.fromEntries(PAYMENT_MODE_OPTIONS);
 // Payment remarks fit on one receipt line; the quick picks keep common remarks spelled the same
 const REMARKS_MAX = 60;
 // Roles listed in "Received By" on Record Payment (the backend accepts only these)
-const RECEIVED_BY_ROLES = ['Super Admin', 'Sales Admin', 'Project Coordinator'];
+const RECEIVED_BY_ROLES = ['Super Admin', 'Sales Admin', 'Admin'];
 const REMARK_SUGGESTIONS = ['Advance Payment', 'Part Payment', 'Balance Payment', 'Final Payment', 'After Installation'];
 
 // payment_date is saved as IST wall-clock time and arrives as "…Z", so it is shown in UTC to keep the
@@ -38,6 +38,11 @@ const formatPaymentDate = (value) => {
   if (d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0) return date;
   return `${date}, ${d.toLocaleTimeString('en-US', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' })}`;
 };
+
+// The database saves India time and it arrives as "…Z", so every saved time is shown in UTC to keep it as saved
+const SAVED = { timeZone: 'UTC' };
+const savedDate = (value) => new Date(value).toLocaleDateString('en-GB', SAVED);
+const savedDateTime = (value) => `${savedDate(value)} ${new Date(value).toLocaleTimeString('en-US', { ...SAVED, hour: '2-digit', minute: '2-digit' })}`;
 
 // ─── Payment receipt PDF (built by the backend each time it is viewed, never stored) ──
 // The receipt viewer owns the PDF's object URL and revokes it when it closes.
@@ -165,7 +170,7 @@ const toDateTimeLocal = (value) => {
 };
 
 // readOnly: view the document and its PDF only — no status changes, email, convert, decline,
-// duplicate, cancel, assign or payment actions (used for Project Coordinators)
+// duplicate, cancel, assign or payment actions (used for Admins)
 export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCancel, onDelete, onRegenerate, readOnly = false }) {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState('overview');
@@ -255,6 +260,26 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
     previewRequestRef.current += 1;
     setPreviewHtml(null);
     setPreviewLoading(false);
+  };
+
+  // Saves the PDF file, made by the backend from the current data, to share with the customer
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const handleDownloadPdf = async () => {
+    setDownloadingPdf(true);
+    try {
+      const { data } = await axios.get(`${API_URL}/invoices/${invoice.id}/pdf`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` }, responseType: 'blob'
+      });
+      const url = URL.createObjectURL(data);
+      downloadPdf({ url, fileName: `${invoice.invoice_number}.pdf` });
+      setTimeout(() => URL.revokeObjectURL(url), 60000); // after the browser has saved it
+      showToast(`${invoice.invoice_number}.pdf downloaded`);
+    } catch (err) {
+      console.error('Failed to download the PDF:', err);
+      showToast('Failed to download the PDF. Please try again.', 'danger');
+    } finally {
+      setDownloadingPdf(false);
+    }
   };
 
   // Sections start in their loading state: the page renders at once and each one fills in when its data arrives
@@ -505,12 +530,12 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
       // Active users, minus the logged-in user (you don't assign the work to yourself)
       const activeUsers = allUsers.filter(u => (Number(u.is_active) === 1 || u.is_active === true) && u.id !== user?.id);
 
-      // Coordinator: Project Coordinators only. Developer: same staff as before, minus Super Admins
-      setCoordinators(activeUsers.filter(u => u.role === 'Project Coordinator'));
-      setDevelopers(activeUsers.filter(u => ['Developer', 'Admin', 'Sales Admin'].includes(u.role)));
+      // Admins only. Developer: same staff as before, minus Super Admins
+      setCoordinators(activeUsers.filter(u => u.role === 'Admin'));
+      setDevelopers(activeUsers.filter(u => ['Developer', 'Sales Admin'].includes(u.role)));
 
       // Field technician picker keeps its broader staff list
-      const staff = activeUsers.filter(u => ['Project Coordinator', 'Super Admin', 'Admin', 'Sales Admin'].includes(u.role));
+      const staff = activeUsers.filter(u => ['Admin', 'Super Admin', 'Sales Admin'].includes(u.role));
       setTechStaff(staff.length > 0 ? staff : activeUsers);
     } catch (err) {
       console.error('Failed to fetch coordinators', err);
@@ -981,7 +1006,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
   const hasSubscription = Number(invoice.has_subscription) > 0 || (Array.isArray(invoice.items) && invoice.items.some(i => String(i.type || i.item_type).toLowerCase() === 'subscription'));
   const showCoordinator = !isProforma && (hasDevice || (!hasDevice && !hasSubscription));
   const showDeveloper = !isProforma && (hasSubscription || (!hasDevice && !hasSubscription));
-  // A declined / rejected invoice cannot get a Project Coordinator (or Developer) assigned
+  // A declined / rejected invoice cannot get an Admin (or Developer) assigned
   const isDeclined = invoice?.status === 'declined' || invoice?.status === 'rejected';
   const DECLINED_ASSIGN_MSG = `This ${isProforma ? 'proposal' : 'invoice'} was declined, so an Admin cannot be assigned.`;
 
@@ -1019,7 +1044,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
     return allActions.filter(a => a.key !== s);
   };
 
-  // Editing (and regenerating) is allowed until the Project Coordinator assigns a technician
+  // Editing (and regenerating) is allowed until the Admin assigns a technician
   const hasInstallationProjects = (installationData?.installation_projects || []).length > 0;
   const technicianAssigned = (installationData?.installation_projects || []).some(p => p.technician_id || p.technician_name);
   const EDIT_LOCKED_MSG = 'This invoice cannot be edited because a technician has already been assigned.';
@@ -1188,8 +1213,17 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
           </div>
         </div>
 
-        {/* Top-Right Header Actions: [Send via Email] [Edit] [Convert to Invoice] [⋮] */}
+        {/* Top-Right Header Actions: [Download PDF] [Send via Email] [Edit] [Convert to Invoice] [⋮] */}
         <div className="d-flex align-items-center gap-2 flex-wrap">
+          {isProforma && (
+            <button
+              className="btn btn-outline-primary btn-sm rounded-pill fw-semibold d-flex align-items-center gap-2 px-3 py-1.5 shadow-sm"
+              disabled={downloadingPdf}
+              onClick={handleDownloadPdf}
+            >
+              {downloadingPdf ? <Loader2 size={14} className="spin" /> : <Download size={14} />} {downloadingPdf ? 'Downloading…' : 'Download PDF'}
+            </button>
+          )}
           {!readOnly && (<>
             {invoice.status !== 'cancelled' && (
               <button
@@ -1357,7 +1391,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
 
       {/* Horizontal SaaS Summary Bar */}
       {(() => {
-        const fmtDate = (d) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        const fmtDate = (d) => new Date(d).toLocaleDateString('en-IN', { ...SAVED, day: '2-digit', month: '2-digit', year: 'numeric' });
         const amount = (value, cls = 'text-dark') => <div className={`stat-value fw-bold ${cls}`} title={formatINRFull(value)}>{formatINR(value)}</div>;
         const text = (value, cls = 'fw-bold') => <div className={`stat-value stat-value-sm text-dark ${cls}`}>{value}</div>;
         const createdTile = { label: 'Creation Date', icon: isProforma ? Clock : Calendar, bg: '#f8fafc', color: '#64748b', content: text(fmtDate(invoice.created_at), 'fw-semibold') };
@@ -1533,6 +1567,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                             }
                             if (!isNaN(d.getTime())) {
                               dateStr = d.toLocaleString('en-IN', {
+                                ...SAVED,
                                 day: '2-digit',
                                 month: '2-digit',
                                 year: 'numeric',
@@ -1612,7 +1647,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                           <strong>Reason:</strong> {invoice.decline_reason || 'Pricing / Budget Constraints'}
                         </p>
                         <small className="text-muted" style={{ fontSize: '0.78rem' }}>
-                          Logged on {invoice.declined_at ? new Date(invoice.declined_at).toLocaleString('en-GB') : 'Recent update'}
+                          Logged on {invoice.declined_at ? savedDateTime(invoice.declined_at) : 'Recent update'}
                         </small>
                       </div>
                     </div>
@@ -1725,7 +1760,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                       </div>
                     ) : (
                       <>
-                        {/* Project Coordinator Row (devices only; not for ERP / device-subscription invoices) */}
+                        {/* Admin Row (devices only; not for ERP / device-subscription invoices) */}
                         {showCoordinator && (
                         <div className="p-3 rounded-3 d-flex align-items-center justify-content-between" style={{ backgroundColor: '#f8fafc', border: '1px solid #f1f5f9' }}>
                           <div>
@@ -1854,7 +1889,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                   <div className="d-flex align-items-center justify-content-between py-2 border-bottom">
                     <span className="text-muted fw-medium" style={{ fontSize: '0.83rem' }}>Invoice Date</span>
                     <span className="fw-bold text-dark" style={{ fontSize: '0.88rem' }}>
-                      {new Date(invoice.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+                      {savedDate(invoice.created_at)}
                     </span>
                   </div>
                   <div className="d-flex align-items-center justify-content-between py-2 border-bottom">
@@ -1864,7 +1899,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                   <div className="d-flex align-items-center justify-content-between py-2">
                     <span className="text-muted fw-medium" style={{ fontSize: '0.83rem' }}>Due Date</span>
                     <span className="fw-bold text-dark" style={{ fontSize: '0.88rem' }}>
-                      {new Date(invoice.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+                      {savedDate(invoice.created_at)}
                     </span>
                   </div>
                 </div>
@@ -1891,7 +1926,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                       <div className="position-absolute rounded-circle" style={{ width: '10px', height: '10px', left: '-19px', top: '4px', backgroundColor: '#f97316' }}></div>
                       <div className="fw-bold text-dark" style={{ fontSize: '0.85rem' }}>{isProforma ? 'Proforma Created' : 'Invoice Created'}</div>
                       <small className="text-muted" style={{ fontSize: '0.75rem' }}>
-                        {invoice.created_by_name ? `${invoice.created_by_name}${invoice.created_by_role ? ` (${invoice.created_by_role})` : ''} · ` : ''}{new Date(invoice.created_at).toLocaleDateString('en-GB')} {new Date(invoice.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                        {invoice.created_by_name ? `${invoice.created_by_name}${invoice.created_by_role ? ` (${roleName(invoice.created_by_role)})` : ''} · ` : ''}{savedDateTime(invoice.created_at)}
                       </small>
                     </div>
 
@@ -1900,7 +1935,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                         <div className="position-absolute rounded-circle" style={{ width: '10px', height: '10px', left: '-19px', top: '4px', backgroundColor: '#2563eb' }}></div>
                         <div className="fw-bold text-dark" style={{ fontSize: '0.85rem' }}>Sent via Email</div>
                         <small className="text-muted" style={{ fontSize: '0.75rem' }}>
-                          {new Date(invoice.sent_at).toLocaleDateString('en-GB')} {new Date(invoice.sent_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                          {savedDateTime(invoice.sent_at)}
                         </small>
                       </div>
                     )}
@@ -1909,7 +1944,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                       <div className="position-absolute rounded-circle bg-secondary border" style={{ width: '10px', height: '10px', left: '-19px', top: '4px' }}></div>
                       <div className="fw-bold text-dark" style={{ fontSize: '0.85rem' }}>{statusInfo.label}</div>
                       <small className="text-muted" style={{ fontSize: '0.75rem' }}>
-                        Current Status · {new Date(invoice.updated_at || invoice.created_at).toLocaleDateString('en-GB')}
+                        Current Status · {savedDate(invoice.updated_at || invoice.created_at)}
                       </small>
                     </div>
                   </div>
@@ -2682,7 +2717,6 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                   <div className="d-flex flex-column gap-3">
                     {entries.map(entry => {
                       const detail = describeActivity(entry, invoice.id);
-                      const when = new Date(entry.created_at);
                       return (
                         <div key={entry.id} className="position-relative ps-3">
                           <div className="position-absolute rounded-circle" style={{ width: '10px', height: '10px', left: '-19px', top: '5px', backgroundColor: activityColor(entry.action) }}></div>
@@ -2690,7 +2724,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                           {detail && <div className="text-dark" style={{ fontSize: '0.8rem' }}>{detail}</div>}
                           <small className="text-muted" style={{ fontSize: '0.75rem' }}>
                             {entry.user_name || entry.user_email ? `${entry.user_name || entry.user_email} · ` : ''}
-                            {when.toLocaleDateString('en-GB')} {when.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                            {savedDateTime(entry.created_at)}
                           </small>
                         </div>
                       );
@@ -2763,7 +2797,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                         {RECEIVED_BY_ROLES.map(role => {
                           const people = (receivers || []).filter(u => u.role === role);
                           return people.length > 0 && (
-                            <optgroup key={role} label={roleLabel(role)}>
+                            <optgroup key={role} label={roleName(role)}>
                               {people.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                             </optgroup>
                           );
@@ -2833,7 +2867,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                           <label className="form-label fw-bold d-flex align-items-center gap-2"><User size={16} /> Select Admin</label>
                           <select className="form-select form-control-premium" value={assignData.coordinatorId} onChange={(e) => setAssignData({ ...assignData, coordinatorId: e.target.value })}>
                             <option value="">-- Choose Admin --</option>
-                            {coordinators.map(c => <option key={c.id} value={c.id}>{c.name} ({roleLabel(c.role) || c.email})</option>)}
+                            {coordinators.map(c => <option key={c.id} value={c.id}>{c.name} ({roleName(c.role) || c.email})</option>)}
                           </select>
                         </div>
                         <div>
@@ -2850,7 +2884,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                           <label className="form-label fw-bold d-flex align-items-center gap-2"><User size={16} /> Select Developer</label>
                           <select className="form-select form-control-premium" value={assignData.developerId} onChange={(e) => setAssignData({ ...assignData, developerId: e.target.value })}>
                             <option value="">-- Choose Developer --</option>
-                            {developers.map(d => <option key={d.id} value={d.id}>{d.name} ({roleLabel(d.role) || d.email})</option>)}
+                            {developers.map(d => <option key={d.id} value={d.id}>{d.name} ({roleName(d.role) || d.email})</option>)}
                           </select>
                         </div>
                         <div>
@@ -3321,7 +3355,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                 >
                   <option value="">-- Select Field Technician --</option>
                   {techStaff.map(u => (
-                    <option key={u.id} value={u.id}>{u.name} ({u.email || roleLabel(u.role)})</option>
+                    <option key={u.id} value={u.id}>{u.name} ({u.email || roleName(u.role)})</option>
                   ))}
                 </select>
                 <label className="form-label text-muted small fw-semibold">Estimated Date & Time <span className="text-danger">*</span></label>

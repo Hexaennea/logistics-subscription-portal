@@ -1,5 +1,5 @@
 -- =====================================================================================
--- MANUAL MIGRATION: Super Admin -> Project Coordinator -> Technician -> Review workflow
+-- MANUAL MIGRATION: Super Admin -> Admin -> Technician -> Review workflow
 -- Run it by hand, once, on the portal's database. The app never runs this file.
 -- Take a backup first. Run part 0, then 1 and 2 (mandatory). Part 3 is optional.
 --

@@ -42,7 +42,7 @@ const modelsOf = (names) => {
 const fromProject = (p) => ({
   key: `ticket-${p.id}`, to: `/projects/${p.id}`, invoiceId: p.portal_invoice_id, code: p.assignment_id || '—', type: typeOf(p), status: statusOf(p),
   vehicle: p.truck_number, models: modelsOf(p.device_names), customer: p.customer_name,
-  assignee: p.technician_name, created: p.created_at, due: p.eta, unread: Number(p.unread_count) || 0
+  assignee: p.technician_name, admin: p.coordinator_name, created: p.created_at, due: p.eta, unread: Number(p.unread_count) || 0
 });
 
 // An invoice whose devices or service work have no ticket yet. Until its order is confirmed
@@ -51,7 +51,7 @@ const fromInvoice = (inv) => {
   const customer = inv.company_name || inv.client_name;
   const confirmed = Number(inv.order_confirmation) === 1;
   const base = {
-    code: inv.invoice_number, status: confirmed ? 'needs_technician' : 'unconfirmed', customer,
+    code: inv.invoice_number, status: confirmed ? 'needs_technician' : 'unconfirmed', customer, admin: inv.assigned_coordinator_name,
     created: inv.created_at, due: inv.estimated_completion_date, unread: 0, toRaise: true, invoice: inv
   };
   const rows = [];
@@ -76,7 +76,7 @@ const fromInvoice = (inv) => {
 const REJECTED_DAYS = 7;
 const fromRequest = (r) => ({
   key: `request-${r.id}`, code: 'Request', type: 'installation', status: requestStatus(r), note: 'Not an invoice yet', models: requestModels(r),
-  customer: r.customer_name, created: r.created_at, due: r.eta, unread: 0, request: r
+  customer: r.customer_name, admin: r.requested_by_name, created: r.created_at, due: r.eta, unread: 0, request: r
 });
 const listedRequest = (r) => r.status === 'pending'
   || (r.status === 'rejected' && Date.now() - time(r.reviewed_at) < REJECTED_DAYS * 86400000);
@@ -88,11 +88,13 @@ const pageItems = (page, total) => {
 };
 
 /**
- * Tickets of the Project Coordinator: their installation and service jobs. Invoices the admin
+ * Tickets of the Admin: their installation and service jobs. Invoices the Super Admin
  * assigned to them with devices still to fit are listed too. Every row opens in the panel on the right.
+ * A Super Admin sees the tickets of every Admin, with their name.
  */
 export default function Tickets() {
-  const { checkPermission } = useAuth();
+  const { checkPermission, user } = useAuth();
+  const allAdmins = user?.role === 'Super Admin';
   const navigate = useNavigate();
   const location = useLocation();
   const { id: openTicket } = useParams(); // /projects/:id opens the ticket's panel over the list
@@ -115,7 +117,7 @@ export default function Tickets() {
         axios.get(`${API_URL}/invoice-requests`, { headers })
       ]);
       const list = [
-        ...(projects.data || []).map(fromProject), ...(invoices.data || []).flatMap(fromInvoice),
+        ...(projects.data || []).map(fromProject), ...(invoices.data || []).filter(inv => inv.assigned_coordinator_name).flatMap(fromInvoice),
         ...(requests.data || []).filter(listedRequest).map(fromRequest)
       ];
       setRows(list);
@@ -177,7 +179,7 @@ export default function Tickets() {
     .filter(r => (!filters.status || r.status === filters.status)
       && (!filters.type || r.type === filters.type)
       && (!filters.model || r.models.includes(filters.model))
-      && (!search || [r.vehicle, r.code, r.customer, r.assignee].some(v => has(v, search))))
+      && (!search || [r.vehicle, r.code, r.customer, r.assignee, allAdmins && r.admin].some(v => has(v, search))))
     .sort(SORTS[filters.sort].compare);
   const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const current = Math.min(page, pages);
@@ -214,7 +216,7 @@ export default function Tickets() {
       <div className="tk-filters">
         <div className="tk-search">
           <Search size={16} />
-          <input className="form-control" value={filters.search} onChange={setFilter('search')} placeholder="Vehicle, invoice, customer or technician" aria-label="Search tickets" />
+          <input className="form-control" value={filters.search} onChange={setFilter('search')} placeholder={allAdmins ? 'Vehicle, invoice, customer, technician or admin' : 'Vehicle, invoice, customer or technician'} aria-label="Search tickets" />
         </div>
         <select className="form-select" value={filters.status} onChange={setFilter('status')} aria-label="Status">
           <option value="">All statuses</option>
@@ -228,7 +230,8 @@ export default function Tickets() {
           <option value="">All device models</option>
           {models.map(name => <option key={name}>{name}</option>)}
         </select>
-        {checkPermission('invoices.create') && (
+        {/* A Super Admin creates invoices on the Invoices page, without an approval */}
+        {!allAdmins && checkPermission('invoices.create') && (
           <button type="button" className="btn btn-primary d-inline-flex align-items-center justify-content-center gap-1 text-nowrap" onClick={() => setCreating(true)}><Plus size={16} /> Create invoice</button>
         )}
         <select className="form-select tk-sort" value={filters.sort} onChange={setFilter('sort')} aria-label="Sort">
@@ -248,7 +251,7 @@ export default function Tickets() {
           <>
             <div className="tk-scroll">
               <table className="tk-table">
-                <thead><tr><th>ID</th><th>Vehicle</th><th>Device model</th><th>Status</th><th>Customer</th><th>Technician</th><th>Created</th><th>Due date</th></tr></thead>
+                <thead><tr><th>ID</th><th>Vehicle</th><th>Device model</th><th>Status</th><th>Customer</th>{allAdmins && <th>Admin</th>}<th>Technician</th><th>Created</th><th>Due date</th></tr></thead>
                 <tbody>
                   {shown.map(row => (
                     <tr key={row.key} onClick={() => open(row)} className="clickable">
@@ -257,6 +260,7 @@ export default function Tickets() {
                       <td><span className="tk-clip" title={row.models.join(', ')}>{row.models.join(', ') || '—'}</span></td>
                       <td><StatusBadge row={row} /></td>
                       <td><span className="tk-clip" title={row.customer}>{row.customer || '—'}</span></td>
+                      {allAdmins && <td>{row.admin || <span className="tk-muted">Unassigned</span>}</td>}
                       <td>{assignee(row)}</td>
                       <td className="text-nowrap">{formatDate(row.created)}</td>
                       <td className="text-nowrap">{formatDate(row.due)}</td>
@@ -272,6 +276,7 @@ export default function Tickets() {
                   <div className="tk-muted text-truncate">{[row.models.join(', '), row.customer].filter(Boolean).join(' · ')}</div>
                   <StatusBadge row={row} />
                   <dl>
+                    {allAdmins && <div><dt>Admin</dt><dd>{row.admin || 'Unassigned'}</dd></div>}
                     <div><dt>Technician</dt><dd>{assignee(row)}</dd></div>
                     <div><dt>Created</dt><dd>{formatDate(row.created)}</dd></div>
                     <div><dt>Due</dt><dd>{formatDate(row.due)}</dd></div>
@@ -296,7 +301,7 @@ export default function Tickets() {
       </div>
 
       <TicketPanel ticketId={openTicket} pickTechnician={Boolean(location.state?.pickTechnician)} onClose={() => navigate('/projects')} onChanged={changed} />
-      <InvoiceRequestPanel request={openRequest} onClose={() => setOpenRequest(null)} />
+      <InvoiceRequestPanel request={openRequest} canDecide={allAdmins} onClose={() => setOpenRequest(null)} onDecided={() => { setOpenRequest(null); changed(); }} />
       {creating && (
         <CreateInvoiceModal
           onClose={() => setCreating(false)}

@@ -540,7 +540,7 @@ export default function DeviceDetails() {
   }
 
   const canReassign = installationProject?.status === 'Assigned' && (
-    user?.role === 'Project Coordinator' || ['Admin', 'Super Admin'].includes(user?.role) || String(user?.id) === String(installationProject?.coordinator_id)
+    ['Admin', 'Super Admin'].includes(user?.role) || String(user?.id) === String(installationProject?.coordinator_id)
   );
 
   const expiryDate = new Date(device.expiry_date);
@@ -1116,8 +1116,8 @@ export default function DeviceDetails() {
                     </div>
                     <div className="col-md-6">
                       <label className="form-label text-muted fw-semibold">Bought Price (₹)</label>
-                      {/* Project Coordinators can see the bought price but not change it */}
-                      <input type="number" className="form-control form-control-premium" value={editData.bought_price} onChange={(e) => setEditData({ ...editData, bought_price: e.target.value })} placeholder="Price" disabled={user?.role === 'Project Coordinator'} />
+                      {/* Admins can see the bought price but not change it */}
+                      <input type="number" className="form-control form-control-premium" value={editData.bought_price} onChange={(e) => setEditData({ ...editData, bought_price: e.target.value })} placeholder="Price" disabled={user?.role === 'Admin'} />
                     </div>
                   </div>
                 </div>

@@ -7,7 +7,6 @@ const { bucket } = require('../services/gcs');
 const { getDeviceFlowSteps, saveFlowStepProgress } = require('../services/deviceFlows');
 const jobChecklist = require('../services/jobChecklist');
 const liveGps = require('../services/liveGps');
-const gpsSimulator = require('../services/gpsSimulator');
 const { withMobileNumbers } = require('../services/staffPhone');
 const { customersToSetUp, remindToCreateLogin } = require('../services/appLogins');
 const multer = require('multer');
@@ -47,7 +46,7 @@ const SERVICE_CHECKLIST_PREFIX = 'Service: ';
 const SERVICE_PROJECT_SQL = `EXISTS (SELECT 1 FROM installation_checklist sc
     WHERE sc.project_id = p.id AND sc.item_name LIKE '${SERVICE_CHECKLIST_PREFIX}%')`;
 
-// A project's current coordinator is its invoice's Project Coordinator (so a coordinator change on
+// A project's current coordinator is its invoice's Admin (so a coordinator change on
 // the invoice moves the project), falling back to the project's own coordinator when there's no
 // invoice coordinator. Needs `p` = installation_projects and `pi` = its portal_invoices row joined.
 const CURRENT_COORDINATOR_SQL = 'COALESCE(pi.assigned_coordinator_id, p.coordinator_id)';
@@ -114,7 +113,7 @@ async function findJob(conn, id, lock = false) {
 const isAssignedTo = (user, job) => Boolean(job.technician_id) && String(job.technician_id) === String(user.id);
 // Coordinators manage the jobs they currently coordinate; the other roles that see projects manage every job
 const canManage = async (user, job) => await userHasPermission(user, 'projects.view')
-    && (user.role !== 'Project Coordinator' || String(job.current_coordinator_id) === String(user.id));
+    && (user.role !== 'Admin' || String(job.current_coordinator_id) === String(user.id));
 
 // Only the job's technician and the people who manage it get to a job; `manage` leaves out the technician
 const jobAccess = ({ manage = false } = {}) => async (req, res, next) => {
@@ -122,7 +121,7 @@ const jobAccess = ({ manage = false } = {}) => async (req, res, next) => {
         const job = await findJob(pool, req.params.id);
         if (!job) return res.status(404).json({ error: 'Project not found', message: 'Project not found' });
         if ((!manage && isAssignedTo(req.user, job)) || await canManage(req.user, job)) return next();
-        const message = req.user.role === 'Project Coordinator' ? 'This project is assigned to another Admin.'
+        const message = req.user.role === 'Admin' ? 'This project is assigned to another Admin.'
             : manage ? 'You can\'t change this job' : 'This job is given to another technician';
         res.status(403).json({ error: message, message });
     } catch (err) {
@@ -148,6 +147,9 @@ router.get('/', verifyToken, async (req, res) => {
                    td.\`Truck Number\` as truck_number,
                    (SELECT GROUP_CONCAT(DISTINCT pf.device_name ORDER BY pf.device_name SEPARATOR ', ') FROM project_devices_to_fit pf WHERE pf.project_id = p.id) as device_names,
                    ${SERVICE_PROJECT_SQL} as is_service_project,
+                   -- How long ago the job was given to its technician (both times are the database's own clock)
+                   (SELECT TIMESTAMPDIFF(SECOND, MAX(h.created_at), NOW()) FROM installation_history h WHERE h.project_id = p.id AND h.status = 'Assigned'
+                       AND (h.remarks LIKE '%created and assigned to technician' OR h.remarks LIKE 'Reassigned to %')) as assigned_seconds,
                    (SELECT COUNT(*) FROM installation_messages m WHERE m.project_id = p.id AND m.sender_id != ? AND m.read_at IS NULL) as unread_count
             FROM installation_projects p
             LEFT JOIN portal_invoices pi ON (p.portal_invoice_id = pi.id OR p.assignment_id = pi.invoice_number OR p.assignment_id = pi.id)
@@ -160,10 +162,10 @@ router.get('/', verifyToken, async (req, res) => {
         `;
         const params = [req.user.id];
 
-        // Technicians see their assigned projects; Project Coordinators see the projects of the
+        // Technicians see their assigned projects; Admins see the projects of the
         // invoices they currently coordinate (after a coordinator change, the previous coordinator
         // no longer sees them). Admins and Sales Admins see all installation projects.
-        if (req.user.role === 'Project Coordinator') {
+        if (req.user.role === 'Admin') {
             query += ` AND ${CURRENT_COORDINATOR_SQL} = ?`;
             params.push(req.user.id);
         } else if (req.user.role === 'Technician') {
@@ -198,7 +200,7 @@ router.get('/', verifyToken, async (req, res) => {
 // ─── TICKET COUNTS (sidebar badges) ──────────────────────────────────────────
 router.get('/counts', verifyToken, requirePermission('projects.view'), async (req, res) => {
     try {
-        const ownOnly = req.user.role === 'Project Coordinator';
+        const ownOnly = req.user.role === 'Admin';
         const [[row]] = await pool.query(`
             SELECT COUNT(DISTINCT CASE WHEN p.status = 'Waiting Approval' THEN p.id END) as in_review,
                    COUNT(DISTINCT CASE WHEN p.status = 'Assigned' AND p.technician_id IS NULL THEN p.id END) as needs_technician
@@ -209,10 +211,10 @@ router.get('/counts', verifyToken, requirePermission('projects.view'), async (re
               ${ownOnly ? `AND ${CURRENT_COORDINATOR_SQL} = ?` : ''}
         `, ownOnly ? [req.user.id] : []);
         let needsTechnician = Number(row.needs_technician) || 0;
-        // The coordinator's Tickets page also lists confirmed invoices that have no ticket yet
-        if (ownOnly) {
+        // The Tickets page (coordinators, Super Admins) also lists confirmed invoices that have no ticket yet
+        if (ownOnly || req.user.role === 'Super Admin') {
             for (const inv of await getPendingAssignments(req.user)) {
-                if (Number(inv.order_confirmation) !== 1) continue;
+                if (Number(inv.order_confirmation) !== 1 || !inv.assigned_coordinator_name) continue;
                 if (Number(inv.total_devices) > Number(inv.assigned_devices)) needsTechnician++;
                 if (inv.service_items && (inv.coordinator_status || 'pending') === 'pending') needsTechnician++;
             }
@@ -237,7 +239,7 @@ router.get('/counts', verifyToken, requirePermission('projects.view'), async (re
 });
 
 // ─── TECHNICIAN: WHO TO CALL ─────────────────────────────────────────────────
-// The admins (Project Coordinators) of the technician's open jobs, with their mobile number. Without an
+// The Admins of the technician's open jobs, with their mobile number. Without an
 // open job: the admin of the newest one.
 router.get('/my-admins', verifyToken, requirePermission('projects.technician'), async (req, res) => {
     try {
@@ -318,8 +320,8 @@ router.get('/:id', verifyToken, jobAccess(), async (req, res) => {
         if (projects.length === 0) return res.status(404).json({ error: 'Project not found' });
         const project = projects[0];
 
-        // A Project Coordinator only opens projects they currently coordinate (not ones moved to another coordinator)
-        if (req.user.role === 'Project Coordinator' && String(project.coordinator_id) !== String(req.user.id)) {
+        // An Admin only opens projects they currently coordinate (not ones moved to another coordinator)
+        if (req.user.role === 'Admin' && String(project.coordinator_id) !== String(req.user.id)) {
             return res.status(403).json({ error: 'This project is assigned to another Admin.' });
         }
 
@@ -774,6 +776,10 @@ router.put('/:id', verifyToken, jobAccess({ manage: true }), async (req, res) =>
              WHERE id = ?`,
             [technician_id || null, coordinator_id || null, priority, eta || null, remarks || null, id]
         );
+        if (changesTechnician && technician_id) {
+            const [[tech]] = await pool.query('SELECT name FROM portal_users WHERE id = ?', [technician_id]);
+            await addHistory(pool, id, 'Assigned', req.user.id, `Reassigned to ${tech?.name || 'technician'}`);
+        }
         if (changesTechnician) await notifyUsers(pool, [technician_id], 'New Job', `You have been assigned the job ${job.ticket_number || job.truck_number || ''}.`);
         await logActivity(req.user.id, req.user.email, 'project_updated', { projectId: id, technician_id, coordinator_id, priority }, req.ip);
         res.json({ message: 'Project details updated' });
@@ -1429,9 +1435,9 @@ async function readLiveData(job) {
 
 // Where the technician's phone is, as sent with the location step
 const phoneLocation = (value) => {
-    const [latitude, longitude, accuracy] = ['latitude', 'longitude', 'accuracy'].map(key => (typeof value?.[key] === 'number' ? value[key] : NaN));
+    const [latitude, longitude] = ['latitude', 'longitude'].map(key => (typeof value?.[key] === 'number' ? value[key] : NaN));
     if (!(Math.abs(latitude) <= 90) || !(Math.abs(longitude) <= 180)) return null;
-    return { latitude, longitude, accuracy: accuracy > 0 ? accuracy : 0 };
+    return { latitude, longitude };
 };
 
 router.post('/:id/steps/:stepKey/complete', verifyToken, requirePermission('projects.technician'), checklistRoute('Failed to save the step', async (conn, req) => {
@@ -1443,9 +1449,9 @@ router.post('/:id/steps/:stepKey/complete', verifyToken, requirePermission('proj
     }
     const step = await jobChecklist.completeStep(conn, id, {
         stepKey, deviceId: text(req.body.device_id, 36), notes: text(req.body.notes, 1000),
-        identifier: text(req.body.device_identifier, 100), live, phone: live?.simulator?.phone || phoneLocation(req.body.phone)
+        identifier: text(req.body.device_identifier, 100), live, phone: phoneLocation(req.body.phone)
     }, req.user);
-    await addHistory(conn, id, 'Step Completed', req.user.id, [step.title, step.device_name].filter(Boolean).join(': ') + (live?.simulator ? ' (simulated data)' : ''));
+    await addHistory(conn, id, 'Step Completed', req.user.id, [step.title, step.device_name].filter(Boolean).join(': '));
     return { message: `${step.title} saved` };
 }));
 
@@ -1531,20 +1537,6 @@ router.get('/:id/live', verifyToken, jobAccess(), async (req, res) => {
         if (err.isUserError) return res.status(err.status).json({ message: err.message });
         console.error('Fetch live data error:', err);
         res.status(500).json({ message: 'Failed to load the device data' });
-    }
-});
-
-// Testing only: changes what the simulated device of the technician's job reports (GPS_SIMULATOR=on)
-router.put('/:id/simulator', verifyToken, async (req, res) => {
-    if (!gpsSimulator.isOn()) return res.status(404).json({ message: 'The simulator is off' });
-    try {
-        const job = await findJob(pool, req.params.id);
-        if (!job || !isAssignedTo(req.user, job)) return res.status(403).json({ message: 'This job is not assigned to you' });
-        if (!gpsSimulator.change(job.id, req.body?.key, req.body?.value)) return res.status(400).json({ message: 'Unknown simulator setting' });
-        res.json({ message: 'Simulator updated' });
-    } catch (err) {
-        console.error('Simulator error:', err);
-        res.status(500).json({ message: 'Failed to change the simulator' });
     }
 });
 

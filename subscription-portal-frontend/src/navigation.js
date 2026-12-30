@@ -21,27 +21,27 @@ export const navigation = [
     title: 'Sales',
     items: [
       { path: '/customers', label: 'Customers', icon: Users, permission: 'customers.view' },
-      { path: '/customer-users', label: 'Subscriptions', roleLabels: { 'Super Admin': 'Subscriptions ERP' }, icon: Contact, permission: 'customers.view', hideForRoles: ['Project Coordinator'] },
+      { path: '/customer-users', label: 'Subscriptions', roleLabels: { 'Super Admin': 'Subscriptions ERP' }, icon: Contact, permission: 'customers.view', hideForRoles: ['Admin'] },
       { path: '/plans', label: 'Subscription Plans', icon: Package, permission: 'plans.view' },
       { path: '/purchases', label: 'Purchases & Renewals', icon: CreditCard, permission: 'purchases.view' },
-      { path: '/device-app-users', label: 'Device App Logins', icon: Smartphone, permission: 'devices.view', badge: 'app_logins', hideForRoles: ['Project Coordinator'] },
+      { path: '/device-app-users', label: 'Device App Logins', icon: Smartphone, permission: 'devices.view', badge: 'app_logins', hideForRoles: ['Admin'] },
     ],
   },
   {
     title: 'Accounts',
     items: [
-      { path: '/invoices', label: 'Invoices', icon: FileText, permission: 'invoices.view', hideForRoles: ['Project Coordinator'] },
-      { path: '/proforma-invoices', label: 'Proforma Invoices', icon: ReceiptText, permission: 'invoices.view', hideForRoles: ['Project Coordinator'] },
+      { path: '/invoices', label: 'Invoices', icon: FileText, permission: 'invoices.view', hideForRoles: ['Admin'] },
+      { path: '/proforma-invoices', label: 'Proforma Invoices', icon: ReceiptText, permission: 'invoices.view', hideForRoles: ['Admin'] },
       { path: '/invoice-requests', label: 'Invoice Requests', icon: FileClock, roles: ['Super Admin'], badge: 'invoice_requests' },
     ],
   },
   {
     title: 'Operations',
     items: [
-      { path: '/projects', label: 'Installation Projects', roleLabels: { 'Project Coordinator': 'Tickets', Technician: 'Tickets' }, icon: ClipboardList, permission: 'projects.view', badge: 'needs_technician' },
+      { path: '/projects', label: 'Installation Projects', roleLabels: { 'Super Admin': 'Tickets', 'Admin': 'Tickets', Technician: 'Tickets' }, icon: ClipboardList, permission: 'projects.view', badge: 'needs_technician' },
       { path: '/tickets-review', label: 'Tickets Review', icon: ClipboardCheck, permission: 'projects.view', badge: 'in_review' },
       { path: '/technician-board', label: 'Technician Board', icon: Wrench, permission: 'projects.technician', hideForRoles: ['Developer'] },
-      { path: '/developer-board', label: 'Developer Board', icon: Code, hideForRoles: ['Super Admin', 'Support Team', 'Technician', 'Project Coordinator'] },
+      { path: '/developer-board', label: 'Developer Board', icon: Code, hideForRoles: ['Super Admin', 'Support Team', 'Technician', 'Admin'] },
     ],
   },
   {
@@ -55,7 +55,7 @@ export const navigation = [
     items: [
       { path: '/inventory', label: 'Inventory', icon: Box, permission: 'devices.view' },
       { path: '/kits', label: 'Kits / Packages', icon: Layers, permission: 'devices.view' },
-      { path: '/devices', label: 'Device Assignments', icon: Cpu, permission: 'devices.view', hideForRoles: ['Support Team', 'Project Coordinator'] },
+      { path: '/devices', label: 'Device Assignments', icon: Cpu, permission: 'devices.view', hideForRoles: ['Support Team', 'Admin'] },
     ],
   },
   {

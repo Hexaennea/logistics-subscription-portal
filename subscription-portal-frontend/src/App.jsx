@@ -2,6 +2,7 @@ import React, { createContext, useState, useEffect, useContext } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { API_URL } from './config';
+import { roleName } from './utils/roles';
 
 // Services & Components
 import Sidebar from './components/Sidebar';
@@ -58,11 +59,14 @@ const ScrollToTop = () => {
 
 // Route protector based on session and permissions
 // Roles that never see the Invoices pages (menu, home redirect and direct URL)
-const INVOICE_BLOCKED_ROLES = ['Project Coordinator'];
+const INVOICE_BLOCKED_ROLES = ['Admin'];
 // Coordinators raise their jobs from Tickets, so they have no Device Assignments page
-const DEVICE_LIST_BLOCKED_ROLES = ['Project Coordinator'];
-// Subscriptions and Device App Logins are the Super Admin's work, not the coordinator's
-const APP_USERS_BLOCKED_ROLES = ['Project Coordinator'];
+const DEVICE_LIST_BLOCKED_ROLES = ['Admin'];
+// Subscriptions and Device App Logins are the Super Admin's work, not the Admin's
+const APP_USERS_BLOCKED_ROLES = ['Admin'];
+
+// Tickets page: an Admin's own tickets, a Super Admin's from every Admin. Other roles have Installation Projects.
+const TICKET_ROLES = ['Super Admin', 'Admin'];
 
 const ProtectedRoute = ({ children, permission, roles, blockedRoles }) => {
   const { user, permissions, loading } = useAuth();
@@ -163,7 +167,7 @@ function AppContent() {
 
       <Route path="/" element={
         <ProtectedRoute>
-          {isTechnicianUser ? <Navigate to="/my-tickets" replace /> : user?.role === 'Project Coordinator' ? <Navigate to="/projects" replace /> : checkPermission('invoices.view') && !INVOICE_BLOCKED_ROLES.includes(user?.role)
+          {isTechnicianUser ? <Navigate to="/my-tickets" replace /> : user?.role === 'Admin' ? <Navigate to="/projects" replace /> : checkPermission('invoices.view') && !INVOICE_BLOCKED_ROLES.includes(user?.role)
             ? <Navigate to="/invoices" replace />
             : (checkPermission('devices.view') ? <Navigate to="/devices" replace /> 
               : (checkPermission('plans.view') ? <Navigate to="/plans" replace />
@@ -218,13 +222,13 @@ function AppContent() {
 
       <Route path="/projects" element={
         <ProtectedRoute permission="projects.view">
-          {user?.role === 'Project Coordinator' ? <Tickets /> : <ProjectManagement key="tickets" />}
+          {TICKET_ROLES.includes(user?.role) ? <Tickets /> : <ProjectManagement key="tickets" />}
         </ProtectedRoute>
       } />
 
       <Route path="/tickets-review" element={
         <ProtectedRoute permission="projects.view">
-          <ProjectManagement key="review" reviewOnly reviewPage={['Super Admin', 'Project Coordinator'].includes(user?.role)} withOngoing={user?.role === 'Project Coordinator'} />
+          <ProjectManagement key="review" reviewOnly reviewPage={['Super Admin', 'Admin'].includes(user?.role)} withOngoing={user?.role === 'Admin'} />
         </ProtectedRoute>
       } />
 
@@ -236,7 +240,7 @@ function AppContent() {
 
       <Route path="/projects/:id" element={
         <ProtectedRoute>
-          {user?.role === 'Project Coordinator' ? <Tickets /> : <ProjectDetails />}
+          {TICKET_ROLES.includes(user?.role) ? <Tickets /> : <ProjectDetails />}
         </ProtectedRoute>
       } />
 
@@ -394,7 +398,8 @@ export default function App() {
 
     if (savedUser && savedToken && savedPerms && savedUser !== 'undefined' && savedPerms !== 'undefined') {
       try {
-        setUser(JSON.parse(savedUser));
+        const saved = JSON.parse(savedUser);
+        setUser({ ...saved, role: roleName(saved.role) });
         setPermissions(JSON.parse(savedPerms));
 
         // Async fetch latest permissions to keep UI in sync

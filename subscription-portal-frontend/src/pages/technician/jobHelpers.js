@@ -28,6 +28,13 @@ export const getMyDevices = async () => (await axios.get(`${API_URL}/projects/my
 export const getJob = async (id) => (await axios.get(`${API_URL}/projects/${id}`, config())).data;
 export const setJobStatus = (id, status, remarks = '') => axios.put(`${API_URL}/projects/${id}/status`, { status, remarks }, config());
 export const declineJob = (id, reason) => axios.put(`${API_URL}/projects/${id}/decline`, { reason }, config());
+export const markMessagesRead = (id) => axios.put(`${API_URL}/projects/${id}/messages/read`, {}, config());
+export const sendMessage = (id, message, file) => {
+  const form = new FormData();
+  form.append('message', message);
+  if (file) form.append('attachment', file);
+  return axios.post(`${API_URL}/projects/${id}/messages`, form, config({ timeout: UPLOAD_TIMEOUT_MS }));
+};
 export const deleteProof = (id, fileId) => axios.delete(`${API_URL}/projects/${id}/files/${fileId}`, config());
 export const uploadProofs = (id, files) => {
   const form = new FormData();
@@ -58,8 +65,6 @@ export async function saveStep(jobId, step, { file, remarks, calibration }) {
 
 // ---------- Step-by-step checklist (job.step_checklist) ----------
 
-// Testing only: what the simulated device reports (the server's GPS_SIMULATOR setting)
-export const setSimulator = (id, key, value) => axios.put(`${API_URL}/projects/${id}/simulator`, { key, value }, config());
 export const getLiveData = async (id) => (await axios.get(`${API_URL}/projects/${id}/live`, config())).data.live;
 export const getDeviceOptions = async (id, deviceId) => (await axios.get(`${API_URL}/projects/${id}/device-options`, config({ params: { device_id: deviceId } }))).data;
 export const completeChecklistStep = (id, step, values) =>

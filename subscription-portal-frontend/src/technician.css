@@ -20,6 +20,10 @@
 .navbar-note { display: inline-flex; align-items: center; gap: 0.5rem; max-width: 100%; padding: 0.5rem 0.9rem; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 999px; background: #171717; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); font-size: 0.8125rem; font-weight: 500; line-height: 1.3; color: #fff; animation: navbar-note-in 0.18s ease-out; }
 .navbar-note::before { content: ''; flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: #a3a3a3; } .navbar-note.is-online::before { background: #34d399; } .navbar-note.is-error::before { background: #f87171; }
 @keyframes navbar-note-in { from { opacity: 0; transform: translateY(-6px); } } @media (prefers-reduced-motion: reduce) { .navbar-note { animation: none; } }
+/* Toasts and alerts of a technician stay inside the phone-width page: toasts under the top bar */
+body.swal2-toast-shown:has(.tech-shell) .swal2-container.swal2-top-end { inset: calc(var(--navbar-height) + 10px) auto auto 50%; width: 100%; max-width: 448px; padding: 0 1rem; transform: translateX(-50%); }
+body.swal2-toast-shown:has(.tech-shell) .swal2-popup.swal2-toast { width: 100%; border-radius: 12px; }
+body:has(.tech-shell) .swal2-popup:not(.swal2-toast) { max-width: 416px; }
 /* "Call us" with jobs from more than one admin: pick who to call */
 .navbar-call-wrap { position: relative; } .navbar-call-menu svg, .tech-call svg { flex-shrink: 0; }
 .navbar-call-menu { position: absolute; top: calc(100% + 10px); right: 0; z-index: 1040; width: min(260px, calc(100vw - 2rem)); padding: 0.5rem; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-secondary); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); color: var(--text-primary); }
@@ -101,9 +105,13 @@
 .tech-body { flex: 1; overflow-y: auto; padding: 1rem; }
 .tech-footer { display: flex; gap: 0.5rem; flex-shrink: 0; padding: 1rem; padding-bottom: max(1rem, env(safe-area-inset-bottom)); background: var(--bg-secondary); border-top: 1px solid var(--border-color); }
 .tech-footer .btn { flex: 1; font-size: 0.95rem; } .tech-footer .btn.main { flex: 2; }
+/* The chat of a job, over its screen */
+.tech-chat { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; background: var(--bg-primary); }
+.tech-chat-job { flex-shrink: 0; margin: 1rem 1rem 0; padding: 0.85rem 1rem; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-secondary); } .tech-chat-job small { display: block; margin-top: 2px; color: var(--text-tertiary); }
+.tech-chat .tp-chat { max-height: none; margin: 0; } .tech-chat .tp-chat li { border: 1px solid var(--border-color); background: var(--bg-secondary); } .tech-chat .tp-chat li.mine { border-color: transparent; background: var(--primary-light); } .tech-chat .tp-chat img { display: block; max-width: 100%; max-height: 220px; margin-top: 4px; border-radius: 8px; }
+.tech-chat-form { flex-shrink: 0; padding: 0.75rem 1rem; padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); background: var(--bg-secondary); border-top: 1px solid var(--border-color); } .tech-chat-form .btn { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; padding: 0; } .tech-chat-form .form-control { height: 44px; min-width: 0; font-size: 1rem; }
 .tech-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin: 0; font-size: 0.875rem; }
 .tech-facts .full { grid-column: 1 / -1; } .tech-facts dt { font-weight: 400; color: var(--text-tertiary); } .tech-facts dd { margin: 0; overflow-wrap: anywhere; }
-.tech-simulator { border: 1px dashed var(--primary); } .tech-simulator h3 { display: flex; align-items: center; gap: 0.4rem; } .tech-simulator p { margin-bottom: 0.5rem; } .tech-simulator-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.35rem 0; font-size: 0.875rem; } .tech-simulator-row .btn { min-width: 76px; }
 .tech-note { margin-bottom: 0.75rem; padding: 0.9rem 1rem; border: 1px solid rgba(234, 88, 12, 0.25); border-radius: 12px; background: rgba(234, 88, 12, 0.06); font-size: 0.85rem; }
 .tech-note p { margin: 0.25rem 0 0; } .tech-note.danger { border-color: rgba(220, 38, 38, 0.3); background: rgba(220, 38, 38, 0.06); } .tech-note.danger strong { color: var(--danger); }
 .tech-note.success { border-color: rgba(5, 150, 105, 0.3); background: rgba(5, 150, 105, 0.08); } .tech-note.success strong { color: #059669; }

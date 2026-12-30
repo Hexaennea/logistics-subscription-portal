@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { roleLabel } from '../utils/roles';
+import { roleName } from '../utils/roles';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -333,7 +333,7 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, com
               <span className="user-avatar">{user?.name?.charAt(0).toUpperCase()}</span>
               <span className="d-block text-start navbar-user-text" style={{ lineHeight: 1.2 }}>
                 <span className="d-block fw-bold text-truncate navbar-user-name" style={{ fontSize: '0.85rem', maxWidth: '100px' }}>{user?.name}</span>
-                <span className="d-block text-muted text-capitalize" style={{ fontSize: '0.7rem' }}>{roleLabel(user?.role)}</span>
+                <span className="d-block text-muted text-capitalize" style={{ fontSize: '0.7rem' }}>{roleName(user?.role)}</span>
               </span>
             </button>
 
@@ -357,7 +357,7 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, com
                 </div>
                 <div className="px-3 py-2 border-bottom d-flex justify-content-between align-items-center" style={{ fontSize: '0.85rem' }}>
                   <span className="text-muted">Role</span>
-                  <span className="fw-semibold text-capitalize">{roleLabel(user?.role)}</span>
+                  <span className="fw-semibold text-capitalize">{roleName(user?.role)}</span>
                 </div>
                 <div className="px-3 py-2">
                   <button
