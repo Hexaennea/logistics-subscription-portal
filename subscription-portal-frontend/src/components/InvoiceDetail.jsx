@@ -39,6 +39,11 @@ const formatPaymentDate = (value) => {
   return `${date}, ${d.toLocaleTimeString('en-US', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' })}`;
 };
 
+// The database saves India time and it arrives as "…Z", so every saved time is shown in UTC to keep it as saved
+const SAVED = { timeZone: 'UTC' };
+const savedDate = (value) => new Date(value).toLocaleDateString('en-GB', SAVED);
+const savedDateTime = (value) => `${savedDate(value)} ${new Date(value).toLocaleTimeString('en-US', { ...SAVED, hour: '2-digit', minute: '2-digit' })}`;
+
 // ─── Payment receipt PDF (built by the backend each time it is viewed, never stored) ──
 // The receipt viewer owns the PDF's object URL and revokes it when it closes.
 const downloadPdf = ({ url, fileName }) => {
@@ -1386,7 +1391,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
 
       {/* Horizontal SaaS Summary Bar */}
       {(() => {
-        const fmtDate = (d) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+        const fmtDate = (d) => new Date(d).toLocaleDateString('en-IN', { ...SAVED, day: '2-digit', month: '2-digit', year: 'numeric' });
         const amount = (value, cls = 'text-dark') => <div className={`stat-value fw-bold ${cls}`} title={formatINRFull(value)}>{formatINR(value)}</div>;
         const text = (value, cls = 'fw-bold') => <div className={`stat-value stat-value-sm text-dark ${cls}`}>{value}</div>;
         const createdTile = { label: 'Creation Date', icon: isProforma ? Clock : Calendar, bg: '#f8fafc', color: '#64748b', content: text(fmtDate(invoice.created_at), 'fw-semibold') };
@@ -1562,6 +1567,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                             }
                             if (!isNaN(d.getTime())) {
                               dateStr = d.toLocaleString('en-IN', {
+                                ...SAVED,
                                 day: '2-digit',
                                 month: '2-digit',
                                 year: 'numeric',
@@ -1641,7 +1647,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                           <strong>Reason:</strong> {invoice.decline_reason || 'Pricing / Budget Constraints'}
                         </p>
                         <small className="text-muted" style={{ fontSize: '0.78rem' }}>
-                          Logged on {invoice.declined_at ? new Date(invoice.declined_at).toLocaleString('en-GB') : 'Recent update'}
+                          Logged on {invoice.declined_at ? savedDateTime(invoice.declined_at) : 'Recent update'}
                         </small>
                       </div>
                     </div>
@@ -1883,7 +1889,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                   <div className="d-flex align-items-center justify-content-between py-2 border-bottom">
                     <span className="text-muted fw-medium" style={{ fontSize: '0.83rem' }}>Invoice Date</span>
                     <span className="fw-bold text-dark" style={{ fontSize: '0.88rem' }}>
-                      {new Date(invoice.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+                      {savedDate(invoice.created_at)}
                     </span>
                   </div>
                   <div className="d-flex align-items-center justify-content-between py-2 border-bottom">
@@ -1893,7 +1899,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                   <div className="d-flex align-items-center justify-content-between py-2">
                     <span className="text-muted fw-medium" style={{ fontSize: '0.83rem' }}>Due Date</span>
                     <span className="fw-bold text-dark" style={{ fontSize: '0.88rem' }}>
-                      {new Date(invoice.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}
+                      {savedDate(invoice.created_at)}
                     </span>
                   </div>
                 </div>
@@ -1920,7 +1926,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                       <div className="position-absolute rounded-circle" style={{ width: '10px', height: '10px', left: '-19px', top: '4px', backgroundColor: '#f97316' }}></div>
                       <div className="fw-bold text-dark" style={{ fontSize: '0.85rem' }}>{isProforma ? 'Proforma Created' : 'Invoice Created'}</div>
                       <small className="text-muted" style={{ fontSize: '0.75rem' }}>
-                        {invoice.created_by_name ? `${invoice.created_by_name}${invoice.created_by_role ? ` (${roleName(invoice.created_by_role)})` : ''} · ` : ''}{new Date(invoice.created_at).toLocaleDateString('en-GB')} {new Date(invoice.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                        {invoice.created_by_name ? `${invoice.created_by_name}${invoice.created_by_role ? ` (${roleName(invoice.created_by_role)})` : ''} · ` : ''}{savedDateTime(invoice.created_at)}
                       </small>
                     </div>
 
@@ -1929,7 +1935,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                         <div className="position-absolute rounded-circle" style={{ width: '10px', height: '10px', left: '-19px', top: '4px', backgroundColor: '#2563eb' }}></div>
                         <div className="fw-bold text-dark" style={{ fontSize: '0.85rem' }}>Sent via Email</div>
                         <small className="text-muted" style={{ fontSize: '0.75rem' }}>
-                          {new Date(invoice.sent_at).toLocaleDateString('en-GB')} {new Date(invoice.sent_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                          {savedDateTime(invoice.sent_at)}
                         </small>
                       </div>
                     )}
@@ -1938,7 +1944,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                       <div className="position-absolute rounded-circle bg-secondary border" style={{ width: '10px', height: '10px', left: '-19px', top: '4px' }}></div>
                       <div className="fw-bold text-dark" style={{ fontSize: '0.85rem' }}>{statusInfo.label}</div>
                       <small className="text-muted" style={{ fontSize: '0.75rem' }}>
-                        Current Status · {new Date(invoice.updated_at || invoice.created_at).toLocaleDateString('en-GB')}
+                        Current Status · {savedDate(invoice.updated_at || invoice.created_at)}
                       </small>
                     </div>
                   </div>
@@ -2711,7 +2717,6 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                   <div className="d-flex flex-column gap-3">
                     {entries.map(entry => {
                       const detail = describeActivity(entry, invoice.id);
-                      const when = new Date(entry.created_at);
                       return (
                         <div key={entry.id} className="position-relative ps-3">
                           <div className="position-absolute rounded-circle" style={{ width: '10px', height: '10px', left: '-19px', top: '5px', backgroundColor: activityColor(entry.action) }}></div>
@@ -2719,7 +2724,7 @@ export default function InvoiceDetail({ invoice, onBack, onRefresh, onEdit, onCa
                           {detail && <div className="text-dark" style={{ fontSize: '0.8rem' }}>{detail}</div>}
                           <small className="text-muted" style={{ fontSize: '0.75rem' }}>
                             {entry.user_name || entry.user_email ? `${entry.user_name || entry.user_email} · ` : ''}
-                            {when.toLocaleDateString('en-GB')} {when.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                            {savedDateTime(entry.created_at)}
                           </small>
                         </div>
                       );
