@@ -147,6 +147,9 @@ router.get('/', verifyToken, async (req, res) => {
                    td.\`Truck Number\` as truck_number,
                    (SELECT GROUP_CONCAT(DISTINCT pf.device_name ORDER BY pf.device_name SEPARATOR ', ') FROM project_devices_to_fit pf WHERE pf.project_id = p.id) as device_names,
                    ${SERVICE_PROJECT_SQL} as is_service_project,
+                   -- How long ago the job was given to its technician (both times are the database's own clock)
+                   (SELECT TIMESTAMPDIFF(SECOND, MAX(h.created_at), NOW()) FROM installation_history h WHERE h.project_id = p.id AND h.status = 'Assigned'
+                       AND (h.remarks LIKE '%created and assigned to technician' OR h.remarks LIKE 'Reassigned to %')) as assigned_seconds,
                    (SELECT COUNT(*) FROM installation_messages m WHERE m.project_id = p.id AND m.sender_id != ? AND m.read_at IS NULL) as unread_count
             FROM installation_projects p
             LEFT JOIN portal_invoices pi ON (p.portal_invoice_id = pi.id OR p.assignment_id = pi.invoice_number OR p.assignment_id = pi.id)
@@ -773,6 +776,10 @@ router.put('/:id', verifyToken, jobAccess({ manage: true }), async (req, res) =>
              WHERE id = ?`,
             [technician_id || null, coordinator_id || null, priority, eta || null, remarks || null, id]
         );
+        if (changesTechnician && technician_id) {
+            const [[tech]] = await pool.query('SELECT name FROM portal_users WHERE id = ?', [technician_id]);
+            await addHistory(pool, id, 'Assigned', req.user.id, `Reassigned to ${tech?.name || 'technician'}`);
+        }
         if (changesTechnician) await notifyUsers(pool, [technician_id], 'New Job', `You have been assigned the job ${job.ticket_number || job.truck_number || ''}.`);
         await logActivity(req.user.id, req.user.email, 'project_updated', { projectId: id, technician_id, coordinator_id, priority }, req.ip);
         res.json({ message: 'Project details updated' });

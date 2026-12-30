@@ -20,6 +20,10 @@
 .navbar-note { display: inline-flex; align-items: center; gap: 0.5rem; max-width: 100%; padding: 0.5rem 0.9rem; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 999px; background: #171717; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); font-size: 0.8125rem; font-weight: 500; line-height: 1.3; color: #fff; animation: navbar-note-in 0.18s ease-out; }
 .navbar-note::before { content: ''; flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: #a3a3a3; } .navbar-note.is-online::before { background: #34d399; } .navbar-note.is-error::before { background: #f87171; }
 @keyframes navbar-note-in { from { opacity: 0; transform: translateY(-6px); } } @media (prefers-reduced-motion: reduce) { .navbar-note { animation: none; } }
+/* Toasts and alerts of a technician stay inside the phone-width page: toasts under the top bar */
+body.swal2-toast-shown:has(.tech-shell) .swal2-container.swal2-top-end { inset: calc(var(--navbar-height) + 10px) auto auto 50%; width: 100%; max-width: 448px; padding: 0 1rem; transform: translateX(-50%); }
+body.swal2-toast-shown:has(.tech-shell) .swal2-popup.swal2-toast { width: 100%; border-radius: 12px; }
+body:has(.tech-shell) .swal2-popup:not(.swal2-toast) { max-width: 416px; }
 /* "Call us" with jobs from more than one admin: pick who to call */
 .navbar-call-wrap { position: relative; } .navbar-call-menu svg, .tech-call svg { flex-shrink: 0; }
 .navbar-call-menu { position: absolute; top: calc(100% + 10px); right: 0; z-index: 1040; width: min(260px, calc(100vw - 2rem)); padding: 0.5rem; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-secondary); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); color: var(--text-primary); }

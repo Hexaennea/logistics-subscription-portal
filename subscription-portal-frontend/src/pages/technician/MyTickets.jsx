@@ -111,7 +111,8 @@ export default function MyTickets({ technicianId = null, onOpenJob }) {
               {newJobs.length > 0 && <ChevronDown size={20} style={{ transform: showNew ? 'rotate(180deg)' : 'none' }} />}
             </button>
             {showNew && newJobs.map(job => {
-              const waited = minutesSince(job.created_at);
+              // Minutes since the job was given to the technician
+              const waited = job.assigned_seconds == null ? null : Math.floor(Math.max(0, job.assigned_seconds) / 60);
               const tone = waited === null || waited < 60 ? 'fresh' : waited < 1440 ? 'waiting' : 'late';
               return (
                 <div key={job.id} className="tech-new-card">
