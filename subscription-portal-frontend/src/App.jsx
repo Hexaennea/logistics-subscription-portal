@@ -40,6 +40,7 @@ import StaffList from './pages/StaffList';
 import MyTickets from './pages/technician/MyTickets';
 import MyInventory from './pages/technician/MyInventory';
 import TechnicianSettings from './pages/technician/TechnicianSettings';
+import { MyProfile, MySettings } from './pages/MyAccount';
 
 // Auth Context
 export const AuthContext = createContext(null);
@@ -262,8 +263,13 @@ function AppContent() {
         </ProtectedRoute>
       } />
       <Route path="/settings" element={
-        <ProtectedRoute roles={[TECHNICIAN_ROLE]}>
-          <TechnicianSettings onSignOut={() => setSignOutOpen(true)} />
+        <ProtectedRoute>
+          {isTechnicianUser ? <TechnicianSettings onSignOut={() => setSignOutOpen(true)} /> : <MySettings onSignOut={() => setSignOutOpen(true)} />}
+        </ProtectedRoute>
+      } />
+      <Route path="/my-profile" element={
+        <ProtectedRoute>
+          {isTechnicianUser ? <Navigate to="/settings" replace /> : <MyProfile />}
         </ProtectedRoute>
       } />
 

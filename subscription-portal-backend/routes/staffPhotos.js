@@ -10,9 +10,6 @@ const router = express.Router();
 const TECHNICIAN_ROLE = 'Technician';
 const MAX_MB = 5;
 
-const technicianOnly = (req, res, next) => (req.user.role === TECHNICIAN_ROLE
-    ? next()
-    : res.status(403).json({ message: 'Only technicians can add their photo here' }));
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_MB * 1024 * 1024, files: 1 } }).single('photo');
 const receivePhoto = (req, res, next) => handleMulter(upload)(req, res, (err) => {
     if (err?.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ message: `The photo is too large. The limit is ${MAX_MB} MB.` });
@@ -29,15 +26,15 @@ const route = (failed, work) => async (req, res) => {
 };
 const COLUMN_MISSING = 'Photos cannot be saved yet: portal_users has no photo_file column';
 
-// What the technician's Settings page shows about them
-router.get('/me/profile', verifyToken, technicianOnly, route('Failed to load the profile', async (req, res) => {
+// What a user's own profile shows (is_online: technicians only)
+router.get('/me/profile', verifyToken, route('Failed to load the profile', async (req, res) => {
     const [[user]] = await pool.query('SELECT created_at, is_online FROM `portal_users` WHERE id = ? LIMIT 1', [req.user.id]);
     const photo = (await photosOf([req.user.id])).get(req.user.id) || null;
-    res.json({ photo, created_at: user?.created_at || null, is_online: Boolean(user?.is_online) });
+    res.json({ photo, created_at: user?.created_at || null, is_online: req.user.role === TECHNICIAN_ROLE ? Boolean(user?.is_online) : null });
 }));
 
-// ─── THE TECHNICIAN'S OWN PHOTO ──────────────────────────────────────────────
-router.put('/me/photo', verifyToken, technicianOnly, receivePhoto, route('Failed to save the photo', async (req, res) => {
+// ─── A USER'S OWN PHOTO ──────────────────────────────────────────────────────
+router.put('/me/photo', verifyToken, receivePhoto, route('Failed to save the photo', async (req, res) => {
     if (!req.file) return res.status(400).json({ message: 'Choose a photo first' });
     if (!Object.hasOwn(IMAGE_TYPES, req.file.mimetype) || !IMAGE_TYPES[req.file.mimetype](req.file.buffer)) {
         return res.status(400).json({ message: 'The photo must be a JPG, PNG or WEBP image' });
@@ -54,7 +51,7 @@ router.put('/me/photo', verifyToken, technicianOnly, receivePhoto, route('Failed
     res.json({ photo: name });
 }));
 
-router.delete('/me/photo', verifyToken, technicianOnly, route('Failed to remove the photo', async (req, res) => {
+router.delete('/me/photo', verifyToken, route('Failed to remove the photo', async (req, res) => {
     if (await canSavePhotos()) await setPhoto(req.user.id, null);
     res.json({ photo: null });
 }));

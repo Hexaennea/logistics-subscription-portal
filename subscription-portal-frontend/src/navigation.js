@@ -77,11 +77,14 @@ export const technicianNavigation = [
   { path: '/settings', label: 'Settings', icon: Settings },
 ];
 
+// Office staff open these from the profile menu, not the sidebar
+const accountPages = [{ path: '/my-profile', label: 'My Profile' }];
+
 export const labelFor = (item, role) => item?.roleLabels?.[role] || item?.label || '';
 
 // Name of the open page; sub-pages (/invoices/12) use their list's name
 export function getPageTitle(pathname, role) {
-  const page = [...navigation.flatMap(group => group.items), ...technicianNavigation]
+  const page = [...navigation.flatMap(group => group.items), ...technicianNavigation, ...accountPages]
     .find(item => pathname === item.path || pathname.startsWith(`${item.path}/`));
   return labelFor(page, role);
 }
