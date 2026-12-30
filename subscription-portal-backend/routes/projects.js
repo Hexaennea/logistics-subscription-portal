@@ -4,6 +4,7 @@ const pool = require('../config/db');
 const { verifyToken, requirePermission, userHasPermission } = require('../middleware/auth');
 const { logActivity, recordInventoryHistory } = require('../config/helpers');
 const { bucket } = require('../services/gcs');
+const { handleMulter, IMAGE_TYPES, PHOTO_EXTENSIONS } = require('../utils/uploads');
 const { getDeviceFlowSteps, saveFlowStepProgress } = require('../services/deviceFlows');
 const jobChecklist = require('../services/jobChecklist');
 const liveGps = require('../services/liveGps');
@@ -15,29 +16,6 @@ const { getPendingAssignments } = require('./invoices');
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage() });
-const { Readable } = require('stream');
-
-// Helper to support Multer in Google Cloud Functions (where req.rawBody is pre-consumed)
-const handleMulter = (multerMiddleware) => (req, res, next) => {
-    if (req.rawBody && req.headers['content-type'] && req.headers['content-type'].includes('multipart/form-data')) {
-        const stream = new Readable();
-        stream.push(req.rawBody);
-        stream.push(null);
-        stream.headers = req.headers;
-        stream.method = req.method;
-        stream.url = req.url;
-
-        multerMiddleware(stream, res, (err) => {
-            if (err) return next(err);
-            if (stream.file) req.file = stream.file;
-            if (stream.files) req.files = stream.files;
-            if (stream.body) req.body = { ...req.body, ...stream.body };
-            next();
-        });
-    } else {
-        multerMiddleware(req, res, next);
-    }
-};
 
 // ─── HELPER FUNCTIONS ────────────────────────────────────────────────────────
 // Service projects (technician work for invoice Service lines, no devices to fit) are
@@ -1467,16 +1445,9 @@ const receiveStepFile = (req, res, next) => handleMulter(stepFileUpload)(req, re
     if (err instanceof multer.MulterError) return res.status(400).json({ message: 'Send one file at a time' });
     next(err);
 });
-// The file's own first bytes, since a name or type can say anything
-const IMAGE_TYPES = {
-    'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8,
-    'image/png': (b) => b.subarray(1, 4).toString() === 'PNG',
-    'image/webp': (b) => b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP'
-};
 const isCsvFile = (file) => /\.csv$/i.test(file.originalname) && !file.buffer.includes(0) // a renamed Excel file has zero bytes
     && ['text/csv', 'application/csv', 'text/plain', 'application/vnd.ms-excel', 'application/octet-stream'].includes(file.mimetype);
 
-const PHOTO_EXTENSIONS = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 router.put('/:id/step-photos/:slot', verifyToken, jobAccess(), requirePermission('projects.technician'), receiveStepFile, async (req, res) => {
     const { id, slot } = req.params;
     const item = Object.hasOwn(jobChecklist.PHOTO_ITEMS, slot) ? jobChecklist.PHOTO_ITEMS[slot] : null;

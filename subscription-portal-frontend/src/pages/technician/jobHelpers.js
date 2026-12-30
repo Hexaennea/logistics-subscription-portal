@@ -135,6 +135,11 @@ export const formatDate = (value) => {
     : '—';
 };
 
+/** The day a user was added. The database keeps India time but sends it marked as UTC, so it is shown as it is. */
+export const joinedDate = (value) => (value
+  ? new Date(value).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  : '—');
+
 /**
  * Every step of the job in one list, one per screen. Jobs started with the earlier checklist: each device's own steps (set per device
  * model), then its SIMs. Service jobs have no devices, so their checklist lines are the steps.

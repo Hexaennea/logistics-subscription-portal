@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react';
-import { roleName } from '../utils/roles';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -19,6 +18,7 @@ import { API_URL } from '../config';
 import { getPageTitle } from '../navigation';
 import OnlineSwitch from './OnlineSwitch';
 import CallAdmin from './CallAdmin';
+import ProfileMenu from './ProfileMenu';
 
 // Icon and colour tone of a notification, by its type
 const NOTIFICATION_STYLES = {
@@ -60,27 +60,6 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, com
   const [clearingAll, setClearingAll] = useState(false);
   const [dismissingId, setDismissingId] = useState(null);
   const notificationRef = useRef(null);
-  const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const profileRef = useRef(null);
-
-  // Close the profile popup on outside click or Escape
-  useEffect(() => {
-    if (!showProfileMenu) return;
-    const handleClickOutside = (e) => {
-      if (profileRef.current && !profileRef.current.contains(e.target)) {
-        setShowProfileMenu(false);
-      }
-    };
-    const handleEscape = (e) => {
-      if (e.key === 'Escape') setShowProfileMenu(false);
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [showProfileMenu]);
 
   useEffect(() => {
     fetchNotifications();
@@ -216,7 +195,7 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, com
             type="button"
             className="navbar-icon-btn position-relative"
             aria-label="Notifications"
-            onClick={() => { setShowProfileMenu(false); setShowNotificationDrawer(!showNotificationDrawer); }}
+            onClick={() => setShowNotificationDrawer(!showNotificationDrawer)}
           >
             <Bell size={18} />
             {unreadCount > 0 && (
@@ -320,57 +299,7 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, com
           <CallAdmin />
         ) : (
         <div className="d-flex align-items-center gap-2 border-start ps-2 ps-md-3">
-          <div className="position-relative" ref={profileRef}>
-            <button
-              type="button"
-              className="btn btn-link text-decoration-none p-0 d-flex align-items-center gap-2 text-reset"
-              onClick={() => { setShowNotificationDrawer(false); setShowProfileMenu(!showProfileMenu); }}
-              title="Profile"
-              aria-haspopup="true"
-              aria-expanded={showProfileMenu}
-            >
-              {/* Avatar with the user's name and role beside it (all screen sizes) */}
-              <span className="user-avatar">{user?.name?.charAt(0).toUpperCase()}</span>
-              <span className="d-block text-start navbar-user-text" style={{ lineHeight: 1.2 }}>
-                <span className="d-block fw-bold text-truncate navbar-user-name" style={{ fontSize: '0.85rem', maxWidth: '100px' }}>{user?.name}</span>
-                <span className="d-block text-muted text-capitalize" style={{ fontSize: '0.7rem' }}>{roleName(user?.role)}</span>
-              </span>
-            </button>
-
-            {/* Profile popup: shows who is logged in (needed on small screens where name/role are hidden) */}
-            {showProfileMenu && (
-              <div
-                className="profile-dropdown position-absolute end-0 mt-2 rounded-3 border shadow-lg"
-                style={{
-                  width: '260px',
-                  zIndex: 1040,
-                  backgroundColor: 'var(--bg-secondary)',
-                  color: 'var(--text-primary)',
-                  borderColor: 'var(--border-color)'
-                }}
-              >
-                <div className="px-3 py-3 border-bottom">
-                  <div className="fw-bold text-capitalize text-break" style={{ fontSize: '0.95rem' }}>{user?.name}</div>
-                  {user?.email && (
-                    <div className="text-muted text-break" style={{ fontSize: '0.8rem' }}>{user.email}</div>
-                  )}
-                </div>
-                <div className="px-3 py-2 border-bottom d-flex justify-content-between align-items-center" style={{ fontSize: '0.85rem' }}>
-                  <span className="text-muted">Role</span>
-                  <span className="fw-semibold text-capitalize">{roleName(user?.role)}</span>
-                </div>
-                <div className="px-3 py-2">
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline-danger w-100"
-                    onClick={() => { setShowProfileMenu(false); onSignOut(); }}
-                  >
-                    Sign out
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
+          <ProfileMenu onSignOut={onSignOut} />
         </div>
         )}
       </div>

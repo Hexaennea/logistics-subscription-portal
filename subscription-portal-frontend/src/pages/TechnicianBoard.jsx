@@ -2,14 +2,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Offcanvas } from 'react-bootstrap';
 import axios from 'axios';
-import { ArrowLeft, ChevronRight, Mail, Search, Wrench } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarDays, CircleCheck, Mail, Search, Ticket, Users, Wifi, Wrench } from 'lucide-react';
 import { API_URL } from '../config';
 import { useAuth } from '../App';
-import Availability from '../components/Availability';
+import StaffAvatar from '../components/StaffAvatar';
 import { Detail, Photos, Steps, Timeline } from '../components/TicketPanel';
 import MyTickets from './technician/MyTickets';
 import { ErrorCard, JobStatus, ListLoading } from './technician/TechnicianUi';
-import { buildSteps, errorMessage, formatDate, getJob, getMyJobs, isFinished, jobStatus, vehicleName } from './technician/jobHelpers';
+import { buildSteps, errorMessage, formatDate, getJob, getMyJobs, isFinished, jobStatus, joinedDate, vehicleName } from './technician/jobHelpers';
+import { isOnline } from '../utils/technicians';
 import '../technician.css';
 
 const REFRESH_MS = 60000;
@@ -25,24 +26,33 @@ const STAGES = [
   { key: 'done', label: 'Completed', match: isFinished }
 ];
 const isOpen = (job) => !isFinished(jobStatus(job)) && jobStatus(job) !== 'Cancelled';
+// approved_at is saved as India time and arrives as "…Z", so its date part is the India date
+const isDoneToday = (job) => isFinished(jobStatus(job))
+  && String(job.approved_at || '').slice(0, 10) === new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
-function Avatar({ name }) {
-  return <span className="tech-avatar" aria-hidden="true">{(name || '?').trim()[0]?.toUpperCase()}</span>;
-}
+const FILTERS = [
+  { value: 'all', label: 'All', match: () => true },
+  { value: 'online', label: 'Online', match: isOnline },
+  { value: 'offline', label: 'Offline', match: t => !isOnline(t) }
+];
+const byName = (a, b) => a.name.localeCompare(b.name);
+const SORTS = {
+  busiest: { label: 'Most open jobs', compare: (a, b) => b.open - a.open || byName(a, b) },
+  free: { label: 'Fewest open jobs', compare: (a, b) => a.open - b.open || byName(a, b) },
+  name: { label: 'Name A–Z', compare: byName },
+  newest: { label: 'Newest joined', compare: (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0) || byName(a, b) }
+};
 
 function Person({ technician, heading: Heading = 'h3' }) {
   return (
     <div className="tech-person">
-      <Avatar name={technician.name} />
+      <StaffAvatar user={technician} />
       <div className="tech-min flex-grow-1">
         <Heading className="text-truncate">{technician.name}</Heading>
-        <small className="d-block text-truncate"><Mail size={13} /> {technician.email || 'No email'}</small>
-        {technician.created_at && <small className="d-block">Joined {formatDate(technician.created_at)}</small>}
+        <small className="text-truncate"><Mail size={14} /> <span className="text-truncate">{technician.email || 'No email'}</span></small>
+        {technician.created_at && <small><CalendarDays size={14} /> Joined {joinedDate(technician.created_at)}</small>}
       </div>
-      <div className="d-flex flex-column align-items-end gap-1 flex-shrink-0">
-        <span className={`tech-status ${technician.is_active ? 'success' : ''}`}>{technician.is_active ? 'Active' : 'Inactive'}</span>
-        <Availability technician={technician} />
-      </div>
+      <span className={`tech-status ${isOnline(technician) ? 'success' : ''}`}>{!technician.is_active ? 'Inactive' : isOnline(technician) ? 'Online' : 'Offline'}</span>
     </div>
   );
 }
@@ -52,8 +62,25 @@ function StageCounts({ jobs }) {
     <dl className="tech-stages">
       {STAGES.map(({ key, label, match }) => {
         const count = jobs.filter(j => match(jobStatus(j))).length;
-        return <div key={key} className={count ? '' : 'none'}><dd>{count}</dd><dt>{label}</dt></div>;
+        return <div key={key} data-stage={key}><dd>{count}</dd><dt>{label}</dt></div>;
       })}
+    </dl>
+  );
+}
+
+// The four totals on top of the board
+function Totals({ technicians, jobs }) {
+  const totals = [
+    { key: 'all', label: 'Total Technicians', icon: Users, value: technicians.length },
+    { key: 'online', label: 'Online Now', icon: Wifi, value: technicians.filter(isOnline).length },
+    { key: 'open', label: 'Open Tickets', icon: Ticket, value: jobs.filter(isOpen).length },
+    { key: 'done', label: 'Completed Today', icon: CircleCheck, value: jobs.filter(isDoneToday).length }
+  ];
+  return (
+    <dl className="tb-totals">
+      {totals.map(({ key, label, icon: Icon, value }) => (
+        <div key={key} data-total={key}><span aria-hidden="true"><Icon /></span><dd>{value}</dd><dt>{label}</dt></div>
+      ))}
     </dl>
   );
 }
@@ -124,6 +151,8 @@ export default function TechnicianBoard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [sort, setSort] = useState('busiest');
 
   // Without staff access only the active technicians can be read
   const usersUrl = checkPermission('users.view') ? '/auth/users' : '/auth/users/assignable';
@@ -172,29 +201,49 @@ export default function TechnicianBoard() {
   }
 
   const term = search.trim().toLowerCase();
-  const rows = technicians
-    .map(t => ({ ...t, jobs: jobsOf(t) }))
+  const people = technicians.map(t => {
+    const own = jobsOf(t);
+    return { ...t, jobs: own, open: own.filter(isOpen).length };
+  });
+  const rows = people
+    .filter(FILTERS.find(f => f.value === filter).match)
     .filter(t => !term || [t.name, t.email, ...t.jobs.flatMap(j => [j.truck_number, j.assignment_id])].some(v => String(v || '').toLowerCase().includes(term)))
-    .sort((a, b) => Number(b.is_active) - Number(a.is_active) || b.jobs.filter(isOpen).length - a.jobs.filter(isOpen).length || a.name.localeCompare(b.name));
+    .sort((a, b) => Number(b.is_active) - Number(a.is_active) || SORTS[sort].compare(a, b));
 
   return (
     <div className="tech-people">
-      <div className="position-relative mb-3">
-        <Search className="tech-search-icon" size={16} />
-        <input className="form-control" style={{ paddingLeft: 38 }} value={search} onChange={e => setSearch(e.target.value)} placeholder="Technician, vehicle or ticket ID" aria-label="Search technicians" />
+      <header className="mb-3">
+        <h2 className="tb-title">Technician Management</h2>
+        <p className="text-muted mb-0">Manage technicians, availability and installation workloads.</p>
+      </header>
+      <Totals technicians={people} jobs={people.flatMap(t => t.jobs)} />
+
+      <div className="tb-tools">
+        <div className="tb-search">
+          <Search className="tech-search-icon" size={18} />
+          <input className="form-control" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search technician, vehicle or ticket ID..." aria-label="Search technicians" />
+        </div>
+        <div className="tb-filters" role="group" aria-label="Availability">
+          {FILTERS.map(f => (
+            <button key={f.value} type="button" className={filter === f.value ? 'active' : ''} aria-pressed={filter === f.value} onClick={() => setFilter(f.value)}>{f.label} ({people.filter(f.match).length})</button>
+          ))}
+        </div>
+        <select className="form-select" value={sort} onChange={e => setSort(e.target.value)} aria-label="Sort by">
+          {Object.entries(SORTS).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}
+        </select>
       </div>
-      {rows.length === 0 ? <div className="tech-card tech-empty">{term ? 'No technicians match this search.' : 'There are no technicians yet.'}</div> : (
+
+      {rows.length === 0 ? <div className="tech-card tech-empty">{people.length === 0 ? 'There are no technicians yet.' : 'No technicians match.'}</div> : (
         <div className="tech-people-grid">
           {rows.map(t => {
             const working = t.jobs.filter(j => jobStatus(j) === 'In Progress');
-            const open = t.jobs.filter(isOpen).length;
             const show = () => setParams({ technician: t.id });
             return (
               <article key={t.id} className="tech-card tech-job" onClick={show}>
                 <div className="tech-card-body"><Person technician={t} /><StageCounts jobs={t.jobs} /></div>
                 {working.length > 0 && <p className="tech-pending"><Wrench size={16} /> <span className="text-truncate">Working on {working.map(vehicleName).join(', ')}</span></p>}
                 <button type="button" className="tech-job-open" onClick={e => { e.stopPropagation(); show(); }} aria-label={`Show the jobs of ${t.name}`}>
-                  <span>{open === 0 ? 'No open jobs' : `${open} open ${open === 1 ? 'job' : 'jobs'}`}</span><ChevronRight size={16} />
+                  <span>{t.open === 0 ? 'No open jobs' : `${t.open} open ${t.open === 1 ? 'job' : 'jobs'}`}</span><span className="tb-link">View Details <ArrowRight size={16} /></span>
                 </button>
               </article>
             );
