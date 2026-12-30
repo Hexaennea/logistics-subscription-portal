@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
   Sun,
@@ -16,6 +16,9 @@ import { useAuth, useTheme } from '../App';
 import axios from 'axios';
 import { API_URL } from '../config';
 import { getPageTitle } from '../navigation';
+import OnlineSwitch from './OnlineSwitch';
+import CallAdmin from './CallAdmin';
+import ProfileMenu from './ProfileMenu';
 
 // Icon and colour tone of a notification, by its type
 const NOTIFICATION_STYLES = {
@@ -36,10 +39,20 @@ function formatNotificationTime(value) {
   return `${date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}, ${time}`;
 }
 
-export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut }) {
+// The page a notification opens, if any. An assignment saved without a link names its invoice.
+function notificationLink(n) {
+  if (n.link?.startsWith('/')) return n.link;
+  const invoice = ['New Ticket', 'New Project Assignment'].includes(n.title) && n.message.match(/invoice (\S+) for /i);
+  return invoice ? `/projects?invoice=${encodeURIComponent(invoice[1])}` : null;
+}
+
+// compact: the technicians' dark bar with the logo, notifications and "Call us"; the theme,
+// profile and sign out are on their Settings tab
+export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, compact = false }) {
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
 
   const [notifications, setNotifications] = useState([]);
   const [showNotificationDrawer, setShowNotificationDrawer] = useState(false);
@@ -47,27 +60,6 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut }) {
   const [clearingAll, setClearingAll] = useState(false);
   const [dismissingId, setDismissingId] = useState(null);
   const notificationRef = useRef(null);
-  const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const profileRef = useRef(null);
-
-  // Close the profile popup on outside click or Escape
-  useEffect(() => {
-    if (!showProfileMenu) return;
-    const handleClickOutside = (e) => {
-      if (profileRef.current && !profileRef.current.contains(e.target)) {
-        setShowProfileMenu(false);
-      }
-    };
-    const handleEscape = (e) => {
-      if (e.key === 'Escape') setShowProfileMenu(false);
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [showProfileMenu]);
 
   useEffect(() => {
     fetchNotifications();
@@ -123,6 +115,15 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut }) {
     }
   };
 
+  const openNotification = (n, link) => {
+    setShowNotificationDrawer(false);
+    navigate(link);
+    if (n.is_read) return;
+    axios.put(`${API_URL}/notifications/${n.id}/read`, {}, {
+      headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` }
+    }).then(fetchNotifications).catch(err => console.error(err));
+  };
+
   const clearAllNotifications = async () => {
     setClearingAll(true);
     try {
@@ -160,6 +161,7 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut }) {
     <header
       className={`navbar-container ${sidebarCollapsed ? 'is-collapsed' : ''}`}
     >
+      {compact ? <img className="navbar-logo" src="/logo/hexigo-logo.svg" alt="Hexigo" /> : (
       <div className="d-flex align-items-center gap-3" style={{ minWidth: 0 }}>
         <button
           type="button"
@@ -169,13 +171,15 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut }) {
         >
           <Menu size={24} />
         </button>
-        <p className="navbar-title">{getPageTitle(pathname)}</p>
+        <p className="navbar-title">{getPageTitle(pathname, user?.role)}</p>
       </div>
+      )}
 
       {/* Utilities */}
       <div className="d-flex align-items-center gap-2 gap-md-3">
         {/* Theme Switcher */}
-        <button
+        {compact && <OnlineSwitch />}
+        {!compact && <button
           type="button"
           className="navbar-icon-btn"
           aria-label="Switch theme"
@@ -183,7 +187,7 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut }) {
           title={theme === 'light' ? 'Dark Mode' : 'Light Mode'}
         >
           {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
-        </button>
+        </button>}
 
         {/* Notifications Icon with Count */}
         <div className="position-relative" ref={notificationRef}>
@@ -191,7 +195,7 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut }) {
             type="button"
             className="navbar-icon-btn position-relative"
             aria-label="Notifications"
-            onClick={() => { setShowProfileMenu(false); setShowNotificationDrawer(!showNotificationDrawer); }}
+            onClick={() => setShowNotificationDrawer(!showNotificationDrawer)}
           >
             <Bell size={18} />
             {unreadCount > 0 && (
@@ -259,11 +263,14 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut }) {
                 ) : (
                   notifications.map((n) => {
                     const { Icon, tone } = NOTIFICATION_STYLES[n.type] || DEFAULT_NOTIFICATION_STYLE;
+                    const link = notificationLink(n);
                     return (
                       <div key={n.id} className={`notification-item ${!n.is_read ? 'is-unread' : ''}`}>
                         <span className={`notification-item-icon tone-${tone}`}><Icon size={16} /></span>
                         <div className="notification-item-body">
-                          <div className="notification-item-title">{n.title}</div>
+                          <div className="notification-item-title">{link
+                            ? <button type="button" className="notification-open" onClick={() => openNotification(n, link)}>{n.title}</button>
+                            : n.title}</div>
                           <div className="notification-item-message">{n.message}</div>
                           <div className="notification-item-time">{formatNotificationTime(n.created_at)}</div>
                         </div>
@@ -288,59 +295,13 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut }) {
         </div>
 
         {/* Profile Dropdown */}
+        {compact ? (
+          <CallAdmin />
+        ) : (
         <div className="d-flex align-items-center gap-2 border-start ps-2 ps-md-3">
-          <div className="position-relative" ref={profileRef}>
-            <button
-              type="button"
-              className="btn btn-link text-decoration-none p-0 d-flex align-items-center gap-2 text-reset"
-              onClick={() => { setShowNotificationDrawer(false); setShowProfileMenu(!showProfileMenu); }}
-              title="Profile"
-              aria-haspopup="true"
-              aria-expanded={showProfileMenu}
-            >
-              {/* Avatar with the user's name and role beside it (all screen sizes) */}
-              <span className="user-avatar">{user?.name?.charAt(0).toUpperCase()}</span>
-              <span className="d-block text-start navbar-user-text" style={{ lineHeight: 1.2 }}>
-                <span className="d-block fw-bold text-truncate navbar-user-name" style={{ fontSize: '0.85rem', maxWidth: '100px' }}>{user?.name}</span>
-                <span className="d-block text-muted text-capitalize" style={{ fontSize: '0.7rem' }}>{user?.role}</span>
-              </span>
-            </button>
-
-            {/* Profile popup: shows who is logged in (needed on small screens where name/role are hidden) */}
-            {showProfileMenu && (
-              <div
-                className="profile-dropdown position-absolute end-0 mt-2 rounded-3 border shadow-lg"
-                style={{
-                  width: '260px',
-                  zIndex: 1040,
-                  backgroundColor: 'var(--bg-secondary)',
-                  color: 'var(--text-primary)',
-                  borderColor: 'var(--border-color)'
-                }}
-              >
-                <div className="px-3 py-3 border-bottom">
-                  <div className="fw-bold text-capitalize text-break" style={{ fontSize: '0.95rem' }}>{user?.name}</div>
-                  {user?.email && (
-                    <div className="text-muted text-break" style={{ fontSize: '0.8rem' }}>{user.email}</div>
-                  )}
-                </div>
-                <div className="px-3 py-2 border-bottom d-flex justify-content-between align-items-center" style={{ fontSize: '0.85rem' }}>
-                  <span className="text-muted">Role</span>
-                  <span className="fw-semibold text-capitalize">{user?.role}</span>
-                </div>
-                <div className="px-3 py-2">
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline-danger w-100"
-                    onClick={() => { setShowProfileMenu(false); onSignOut(); }}
-                  >
-                    Sign out
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
+          <ProfileMenu onSignOut={onSignOut} />
         </div>
+        )}
       </div>
 
     </header>

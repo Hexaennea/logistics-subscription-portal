@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import axios from 'axios';
 import { API_URL } from '../config';
-import { useParams, useNavigate } from 'react-router-dom';
+import { technicianLabel } from '../utils/technicians';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../App';
 import { CheckSquare, UploadCloud, MessageSquare, Clock, User, CheckCircle, AlertCircle, X, Download, Image as ImageIcon, Wrench, ArrowLeft, Trash2, Paperclip, Search, Settings, ChevronDown, ChevronUp, Lock } from 'lucide-react';
 import { showAlert, showConfirm, showToast } from '../utils/alerts';
@@ -14,6 +15,8 @@ import { etaError, todayInputMin } from '../utils/validation';
 import { parseCalibrationFile, CALIBRATION_FILE_ACCEPT } from '../utils/parseCalibrationFile';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import SkeletonLoader from '../components/SkeletonLoader';
+import { Photos, Steps } from '../components/TicketPanel';
+import { buildSteps } from './technician/jobHelpers';
 
 // Chat attachment helpers. Stored files are named "<uuid>_<original name>"; signed URLs add a query string.
 const CHAT_MAX_FILE_MB = 10;
@@ -307,9 +310,9 @@ export default function ProjectDetails() {
     } catch (err) {
       console.error(err);
       if (err.response?.status === 404) navigate('/projects');
-      // Moved to another Project Coordinator (e.g. the invoice's coordinator was changed)
+      // Moved to another Admin (e.g. the invoice's coordinator was changed)
       if (err.response?.status === 403) {
-        showAlert(err.response?.data?.error || 'This project is assigned to another Project Coordinator.');
+        showAlert(err.response?.data?.error || 'This project is assigned to another Admin.');
         navigate('/projects');
       }
     } finally {
@@ -712,23 +715,20 @@ export default function ProjectDetails() {
 
   const isTechnician = user?.id == project?.technician_id || user?.role?.toLowerCase() === 'technician';
   const isCoordinator = user?.id == project?.coordinator_id || 
-                        user?.role?.toLowerCase() === 'project coordinator' || 
-                        user?.role?.toLowerCase() === 'coordinator';
+                        user?.role === 'Admin';
   const canApprove = checkPermission('projects.view') && (
     isCoordinator ||
     !project.coordinator_id ||
-    user?.role === 'Admin' ||
     user?.role === 'Super Admin' ||
-    user?.role === 'Sales Admin' ||
-    user?.role === 'Project Coordinator'
+    user?.role === 'Sales Admin'
   );
 
   const canReassign = project.status === 'Assigned' && (
-    user?.role === 'Project Coordinator' || ['Admin', 'Super Admin'].includes(user?.role) || String(user?.id) === String(project.coordinator_id)
+    ['Admin', 'Super Admin'].includes(user?.role) || String(user?.id) === String(project.coordinator_id)
   );
   const technicianOptions = portalUsers
     .filter(u => u.role === 'Technician' && String(u.id) !== String(project.technician_id))
-    .map(u => ({ value: u.id, label: u.name }));
+    .map(u => ({ value: u.id, label: technicianLabel(u) }));
 
   const allMainDevices = (project?.devicesToFit || []).filter(d => d.device_type !== 'sim');
   const allSims = (project?.devicesToFit || []).filter(d => d.device_type === 'sim');
@@ -787,7 +787,7 @@ export default function ProjectDetails() {
           <h3 className="fw-extrabold text-primary mb-0 text-break flex-grow-1" style={{ minWidth: 0 }}>{project.customer_name}</h3>
           <div className="d-flex flex-wrap justify-content-end column-gap-3 row-gap-1 text-muted small fw-medium flex-shrink-0">
             <span className="d-none d-md-flex align-items-center gap-1"><User size={16} /> Coordinator: {project.coordinator_name}</span>
-            <span className="d-flex align-items-center gap-1"><Wrench size={16} /> Tech: {project.technician_name}</span>
+            <span className="d-flex align-items-center gap-1"><Wrench size={16} /> Tech: {project.technician_name || 'Unassigned'}</span>
           </div>
         </div>
 
@@ -878,17 +878,17 @@ export default function ProjectDetails() {
             <h6 className="fw-bold mb-3">Update Assignment Details</h6>
             <div className="row g-3">
               <div className="col-md-6">
-                <label className="form-label small text-muted mb-1">Coordinator</label>
+                <label className="form-label small text-muted mb-1">Admin</label>
                 <select className="form-select form-control-premium" value={editData.coordinator_id} onChange={e => setEditData({ ...editData, coordinator_id: e.target.value })}>
-                  <option value="">Select Coordinator...</option>
-                  {portalUsers.filter(u => u.role === 'Project Coordinator').map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                  <option value="">Select Admin...</option>
+                  {portalUsers.filter(u => u.role === 'Admin').map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                 </select>
               </div>
               <div className="col-md-6">
                 <label className="form-label small text-muted mb-1">Technician</label>
                 <select className="form-select form-control-premium" value={editData.technician_id} onChange={e => setEditData({ ...editData, technician_id: e.target.value })}>
                   <option value="">Select Technician...</option>
-                  {portalUsers.filter(u => u.role === 'Technician').map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                  {portalUsers.filter(u => u.role === 'Technician').map(u => <option key={u.id} value={u.id}>{technicianLabel(u)}</option>)}
                 </select>
               </div>
               <div className="col-md-6">
@@ -923,7 +923,11 @@ export default function ProjectDetails() {
               {loading ? <span className="spinner-border spinner-border-sm" /> : <Wrench size={18} />} Start Installation
             </button>
           )}
-          {isTechnician && ['In Progress', 'Changes Requested'].includes(project.status) && (
+          {/* The step-by-step checklist is filled in and submitted on the job's own screen */}
+          {isTechnician && project.step_checklist && ['In Progress', 'Changes Requested'].includes(project.status) && (
+            <Link className="btn btn-primary fw-semibold" to={`/my-tickets?ticket=${project.id}`}>Open the checklist</Link>
+          )}
+          {isTechnician && !project.step_checklist && ['In Progress', 'Changes Requested'].includes(project.status) && (
             <div className="d-flex flex-column flex-md-row align-items-stretch align-items-md-center gap-2 gap-md-3 w-100">
               {(() => {
                 const hasProofs = project.files?.length > 0;
@@ -1009,7 +1013,10 @@ export default function ProjectDetails() {
         )}
 
         {/* CHECKLIST */}
-        {activeTab === 'checklist' && (
+        {activeTab === 'checklist' && project.step_checklist && (
+          <div className="d-grid gap-3"><Steps job={project} steps={buildSteps(project)} /><Photos job={project} steps={buildSteps(project)} /></div>
+        )}
+        {activeTab === 'checklist' && !project.step_checklist && (
           <div>
             <h5 className="fw-bold mb-4">Installation Checklist</h5>
             {installationNotStarted && renderNotStartedNotice('the checklist')}

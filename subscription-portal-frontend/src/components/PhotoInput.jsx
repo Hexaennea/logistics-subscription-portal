@@ -124,8 +124,10 @@ function CameraModal({ stream, onCapture, onClose }) {
 // - value/onChange: the selected File (or null)
 // - allowDocuments: gallery also accepts PDFs
 // - multiple: gallery allows picking several files (each is passed to onSelectImmediate)
+// - facing: the camera to open, 'environment' (rear) or 'user' (front)
+// - cameraLabel / galleryLabel: the words on the two buttons
 // - onSelectImmediate: if given, called with the file instead of showing a preview (e.g. "Replace Photo")
-export default function PhotoInput({ value, onChange, disabled, allowDocuments = false, multiple = false, onSelectImmediate }) {
+export default function PhotoInput({ value, onChange, disabled, allowDocuments = false, multiple = false, facing = 'environment', cameraLabel = 'Take Photo', galleryLabel = 'Gallery', onSelectImmediate }) {
   const [processing, setProcessing] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const [cameraStream, setCameraStream] = useState(null);
@@ -162,7 +164,7 @@ export default function PhotoInput({ value, onChange, disabled, allowDocuments =
     if (disabled || startingCameraRef.current) return;
     startingCameraRef.current = true;
     try {
-      setCameraStream(await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }));
+      setCameraStream(await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing } }, audio: false }));
     } catch (err) {
       showAlert(getCameraErrorMessage(err));
     } finally {
@@ -213,12 +215,12 @@ export default function PhotoInput({ value, onChange, disabled, allowDocuments =
     <div className="d-flex gap-2 flex-wrap">
       <label className={`${buttonClass} btn-primary ${disabled ? 'disabled' : ''}`} style={{ cursor: disabled ? 'not-allowed' : 'pointer', minHeight: '40px' }} onClick={openCamera}>
         <Camera size={16} />
-        <span>Take Photo</span>
-        <input type="file" accept="image/*" capture="environment" className="d-none" disabled={disabled} onChange={handleSelect} />
+        <span>{cameraLabel}</span>
+        <input type="file" accept="image/*" capture={facing} className="d-none" disabled={disabled} onChange={handleSelect} />
       </label>
       <label className={`${buttonClass} btn-outline-secondary ${disabled ? 'disabled' : ''}`} style={{ cursor: disabled ? 'not-allowed' : 'pointer', minHeight: '40px' }}>
         <ImageIcon size={16} />
-        <span>Gallery</span>
+        <span>{galleryLabel}</span>
         <input type="file" multiple={multiple} accept={allowDocuments ? 'image/*,application/pdf' : 'image/*'} className="d-none" disabled={disabled} onChange={handleSelect} />
       </label>
       {cameraStream && (

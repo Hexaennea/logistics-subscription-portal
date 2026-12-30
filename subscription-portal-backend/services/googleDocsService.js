@@ -503,6 +503,11 @@ async function renderInvoiceHTML(data) {
         return `${open}${cleanedStyle};max-width:100%;width:100%;padding:36pt 36pt 36pt 36pt;box-sizing:border-box;${close}`;
     });
 
+    // A fixed element is printed on every page
+    if (data.cancelled) {
+        html = html.replace('</body>', `<div style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;"><span style="font:110px Helvetica,Arial,sans-serif;color:rgba(230,26,26,0.4);transform:rotate(-45deg);">CANCELLED</span></div></body>`);
+    }
+
     return html;
 }
 
@@ -511,16 +516,16 @@ async function renderInvoiceHTML(data) {
  * Returns the GCS object path (not a public URL).
  * Files are accessed securely through the backend streaming endpoint.
  */
-async function uploadPdfToGCS(pdfBuffer, invoiceNumber, isProforma = false, paidAmount = 0) {
+async function uploadPdfToGCS(pdfBuffer, invoiceNumber, isProforma = false, paidAmount = 0, cancelled = false) {
     const folder = isProforma ? 'proforma-invoices' : 'invoices';
     const fileName = `${folder}/${invoiceNumber}.pdf`;
     const file = bucket.file(fileName);
 
     await file.save(pdfBuffer, {
-        // Records the payments printed on this PDF and the layout used (see getStoredPdfInfo)
+        // Records what is printed on this PDF and the layout used (see getStoredPdfInfo)
         metadata: {
             contentType: 'application/pdf',
-            metadata: { paidAmount: String(parseFloat(paidAmount) || 0), paymentLayout: PAYMENT_LAYOUT_VERSION }
+            metadata: { paidAmount: String(parseFloat(paidAmount) || 0), paymentLayout: PAYMENT_LAYOUT_VERSION, cancelled: cancelled ? '1' : '0' }
         },
         resumable: false
         // No 'public: true' — bucket uses uniform access, no legacy ACLs allowed
@@ -543,15 +548,16 @@ async function downloadPdfFromGCS(gcsPath) {
 }
 
 /**
- * Paid amount printed on a stored PDF (0 for PDFs made before payments were printed) and the
- * Amount Paid / Balance Due layout version it was made with.
+ * Paid amount printed on a stored PDF (0 for PDFs made before payments were printed), the
+ * Amount Paid / Balance Due layout version it was made with, and whether it is marked CANCELLED.
  */
 async function getStoredPdfInfo(gcsPath) {
     const objectName = gcsPath.replace(/^gs:\/\/[^/]+\//, '');
     const [meta] = await bucket.file(objectName).getMetadata();
     return {
         paidAmount: parseFloat(meta.metadata?.paidAmount) || 0,
-        paymentLayout: meta.metadata?.paymentLayout || null
+        paymentLayout: meta.metadata?.paymentLayout || null,
+        cancelled: meta.metadata?.cancelled === '1'
     };
 }
 
@@ -589,7 +595,7 @@ async function generateInvoicePDF(data, isPreview = false) {
         // For real invoice creation/update: upload to GCS (private) and return the GCS path
         const isProforma = data.documentType === 'proforma';
         const invoiceNumber = data.invoiceNumber || `preview_${Date.now()}`;
-        const gcsPath = await uploadPdfToGCS(pdfBuffer, invoiceNumber, isProforma, data.paidAmount);
+        const gcsPath = await uploadPdfToGCS(pdfBuffer, invoiceNumber, isProforma, data.paidAmount, data.cancelled);
 
         return {
             pdfBuffer,

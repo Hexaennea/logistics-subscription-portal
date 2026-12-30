@@ -2,12 +2,14 @@ import React, { createContext, useState, useEffect, useContext } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { API_URL } from './config';
+import { roleName } from './utils/roles';
 
 // Services & Components
 import Sidebar from './components/Sidebar';
 import Navbar from './components/Navbar';
 import LogoutDialog from './components/LogoutDialog';
-import { CUSTOMER_DASHBOARD_ROLES } from './navigation';
+import TechnicianLayout from './components/TechnicianLayout';
+import { CUSTOMER_DASHBOARD_ROLES, TECHNICIAN_ROLE } from './navigation';
 
 // Lazy load pages
 import Login from './pages/Login';
@@ -24,12 +26,21 @@ import Inventory from './pages/Inventory';
 import Kits from './pages/Kits';
 import DeviceDetails from './pages/DeviceDetails';
 import Invoices from './pages/Invoices';
+import InvoiceRequests from './pages/InvoiceRequests';
 import DeviceAppLogins from './pages/DeviceAppLogins';
+import Tickets from './pages/Tickets';
 import ProjectManagement from './pages/ProjectManagement';
+import ReviewTicket from './pages/ReviewTicket';
 import TechnicianBoard from './pages/TechnicianBoard';
 import ProjectDetails from './pages/ProjectDetails';
 import DeveloperBoard from './pages/DeveloperBoard';
 import CustomerDashboard from './pages/CustomerDashboard';
+import Technicians from './pages/Technicians';
+import StaffList from './pages/StaffList';
+import MyTickets from './pages/technician/MyTickets';
+import MyInventory from './pages/technician/MyInventory';
+import TechnicianSettings from './pages/technician/TechnicianSettings';
+import { MyProfile, MySettings } from './pages/MyAccount';
 
 // Auth Context
 export const AuthContext = createContext(null);
@@ -50,7 +61,14 @@ const ScrollToTop = () => {
 
 // Route protector based on session and permissions
 // Roles that never see the Invoices pages (menu, home redirect and direct URL)
-const INVOICE_BLOCKED_ROLES = ['Project Coordinator'];
+const INVOICE_BLOCKED_ROLES = ['Admin'];
+// Coordinators raise their jobs from Tickets, so they have no Device Assignments page
+const DEVICE_LIST_BLOCKED_ROLES = ['Admin'];
+// Subscriptions and Device App Logins are the Super Admin's work, not the Admin's
+const APP_USERS_BLOCKED_ROLES = ['Admin'];
+
+// Tickets page: an Admin's own tickets, a Super Admin's from every Admin. Other roles have Installation Projects.
+const TICKET_ROLES = ['Super Admin', 'Admin'];
 
 const ProtectedRoute = ({ children, permission, roles, blockedRoles }) => {
   const { user, permissions, loading } = useAuth();
@@ -143,6 +161,211 @@ function AppContent() {
     };
   }, [logout]);
 
+  const isTechnicianUser = user?.role === TECHNICIAN_ROLE;
+
+  const routes = (
+    <Routes>
+      <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
+
+      <Route path="/" element={
+        <ProtectedRoute>
+          {isTechnicianUser ? <Navigate to="/my-tickets" replace /> : user?.role === 'Admin' ? <Navigate to="/projects" replace /> : checkPermission('invoices.view') && !INVOICE_BLOCKED_ROLES.includes(user?.role)
+            ? <Navigate to="/invoices" replace />
+            : (checkPermission('devices.view') ? <Navigate to="/devices" replace /> 
+              : (checkPermission('plans.view') ? <Navigate to="/plans" replace />
+                : (checkPermission('projects.technician') ? <Navigate to="/technician-board" replace />
+                  : <Navigate to="/developer-board" replace />)))
+          }
+        </ProtectedRoute>
+      } />
+
+      <Route path="/plans" element={
+        <ProtectedRoute permission="plans.view">
+          <Plans />
+        </ProtectedRoute>
+      } />
+
+
+      <Route path="/customers" element={
+        <ProtectedRoute permission="customers.view">
+          <Customers />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/customer-users" element={
+        <ProtectedRoute permission="customers.view" blockedRoles={APP_USERS_BLOCKED_ROLES}>
+          <CustomerUsers />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/purchases" element={
+        <ProtectedRoute permission="purchases.view">
+          <Purchases />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/devices" element={
+        <ProtectedRoute permission="devices.view" blockedRoles={DEVICE_LIST_BLOCKED_ROLES}>
+          <Devices />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/device-app-users" element={
+        <ProtectedRoute permission="devices.view" blockedRoles={APP_USERS_BLOCKED_ROLES}>
+          <DeviceAppLogins />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/invoice-requests" element={
+        <ProtectedRoute roles={['Super Admin']}>
+          <InvoiceRequests />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/projects" element={
+        <ProtectedRoute permission="projects.view">
+          {TICKET_ROLES.includes(user?.role) ? <Tickets /> : <ProjectManagement key="tickets" />}
+        </ProtectedRoute>
+      } />
+
+      <Route path="/tickets-review" element={
+        <ProtectedRoute permission="projects.view">
+          <ProjectManagement key="review" reviewOnly reviewPage={['Super Admin', 'Admin'].includes(user?.role)} withOngoing={user?.role === 'Admin'} />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/tickets-review/:id" element={
+        <ProtectedRoute permission="projects.view">
+          <ReviewTicket />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/projects/:id" element={
+        <ProtectedRoute>
+          {TICKET_ROLES.includes(user?.role) ? <Tickets /> : <ProjectDetails />}
+        </ProtectedRoute>
+      } />
+
+      <Route path="/technician-board" element={
+        <ProtectedRoute permission="projects.technician">
+          {isTechnicianUser ? <Navigate to="/my-tickets" replace /> : <TechnicianBoard />}
+        </ProtectedRoute>
+      } />
+
+      <Route path="/my-tickets" element={
+        <ProtectedRoute roles={[TECHNICIAN_ROLE]}>
+          <MyTickets />
+        </ProtectedRoute>
+      } />
+      <Route path="/my-inventory" element={
+        <ProtectedRoute roles={[TECHNICIAN_ROLE]}>
+          <MyInventory />
+        </ProtectedRoute>
+      } />
+      <Route path="/settings" element={
+        <ProtectedRoute>
+          {isTechnicianUser ? <TechnicianSettings onSignOut={() => setSignOutOpen(true)} /> : <MySettings onSignOut={() => setSignOutOpen(true)} />}
+        </ProtectedRoute>
+      } />
+      <Route path="/my-profile" element={
+        <ProtectedRoute>
+          {isTechnicianUser ? <Navigate to="/settings" replace /> : <MyProfile />}
+        </ProtectedRoute>
+      } />
+
+      {['sales', 'admin'].map(kind => (
+        <Route key={kind} path={`/staff/${kind}`} element={
+          <ProtectedRoute roles={['Super Admin']}>
+            <StaffList key={kind} kind={kind} />
+          </ProtectedRoute>
+        } />
+      ))}
+
+      <Route path="/technicians" element={
+        <ProtectedRoute permission="users.view">
+          <Technicians />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/developer-board" element={
+        <ProtectedRoute>
+          <DeveloperBoard />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/inventory" element={
+        <ProtectedRoute permission="devices.view">
+          <Inventory />
+        </ProtectedRoute>
+      } />
+      <Route path="/kits" element={
+        <ProtectedRoute permission="devices.view">
+          <Kits />
+        </ProtectedRoute>
+      } />
+      <Route path="/invoices" element={
+        <ProtectedRoute permission="invoices.view" blockedRoles={INVOICE_BLOCKED_ROLES}>
+          <Invoices />
+        </ProtectedRoute>
+      } />
+      <Route path="/invoices/:id" element={
+        <ProtectedRoute permission="invoices.view" blockedRoles={INVOICE_BLOCKED_ROLES}>
+          <Invoices />
+        </ProtectedRoute>
+      } />
+      <Route path="/proforma-invoices" element={
+        <ProtectedRoute permission="invoices.view" blockedRoles={INVOICE_BLOCKED_ROLES}>
+          <Invoices />
+        </ProtectedRoute>
+      } />
+      <Route path="/proforma-invoices/:id" element={
+        <ProtectedRoute permission="invoices.view" blockedRoles={INVOICE_BLOCKED_ROLES}>
+          <Invoices />
+        </ProtectedRoute>
+      } />
+      <Route path="/customer-dashboard" element={
+        <ProtectedRoute roles={CUSTOMER_DASHBOARD_ROLES}>
+          <CustomerDashboard />
+        </ProtectedRoute>
+      } />
+      <Route path="/devices/new" element={
+        <ProtectedRoute permission="devices.create">
+          <DeviceForm />
+        </ProtectedRoute>
+      } />
+      <Route path="/devices/:id" element={
+        <ProtectedRoute permission="devices.view">
+          <DeviceDetails />
+        </ProtectedRoute>
+      } />
+
+
+      <Route path="/users" element={
+        <ProtectedRoute permission={['users.view', 'users.invite_technician']}>
+          <UserManagement />
+        </ProtectedRoute>
+      } />
+
+      <Route path="/logs" element={
+        <ProtectedRoute permission="logs.view">
+          <ActivityLogs />
+        </ProtectedRoute>
+      } />
+
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+
+  // Technicians work on their phones: a phone-width layout with a bottom tab bar, no sidebar
+  if (isTechnicianUser) {
+    return (
+      <TechnicianLayout onSignOut={() => setSignOutOpen(true)}>
+        {routes}
+        {signOutOpen && <LogoutDialog onClose={() => setSignOutOpen(false)} />}
+      </TechnicianLayout>
+    );
+  }
+
   return (
     <div className="app-container">
       {user && mobileMenuOpen && (
@@ -170,133 +393,7 @@ function AppContent() {
           />
         )}
         <div className={user ? "container-fluid px-4 pt-3 pb-4 pt-md-4 fade-in" : ""}>
-          <Routes>
-            <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
-
-            <Route path="/" element={
-              <ProtectedRoute>
-                {checkPermission('invoices.view') && !INVOICE_BLOCKED_ROLES.includes(user?.role)
-                  ? <Navigate to="/invoices" replace />
-                  : (checkPermission('devices.view') ? <Navigate to="/devices" replace /> 
-                    : (checkPermission('plans.view') ? <Navigate to="/plans" replace />
-                      : (checkPermission('projects.technician') ? <Navigate to="/technician-board" replace />
-                        : <Navigate to="/developer-board" replace />)))
-                }
-              </ProtectedRoute>
-            } />
-
-            <Route path="/plans" element={
-              <ProtectedRoute permission="plans.view">
-                <Plans />
-              </ProtectedRoute>
-            } />
-
-
-            <Route path="/customers" element={
-              <ProtectedRoute permission="customers.view">
-                <Customers />
-              </ProtectedRoute>
-            } />
-
-            <Route path="/customer-users" element={
-              <ProtectedRoute permission="customers.view">
-                <CustomerUsers />
-              </ProtectedRoute>
-            } />
-
-            <Route path="/purchases" element={
-              <ProtectedRoute permission="purchases.view">
-                <Purchases />
-              </ProtectedRoute>
-            } />
-
-            <Route path="/devices" element={
-              <ProtectedRoute permission="devices.view">
-                <Devices />
-              </ProtectedRoute>
-            } />
-
-            <Route path="/device-app-users" element={
-              <ProtectedRoute permission="devices.view">
-                <DeviceAppLogins />
-              </ProtectedRoute>
-            } />
-
-            <Route path="/projects" element={
-              <ProtectedRoute permission="projects.view">
-                <ProjectManagement />
-              </ProtectedRoute>
-            } />
-
-            <Route path="/projects/:id" element={
-              <ProtectedRoute>
-                <ProjectDetails />
-              </ProtectedRoute>
-            } />
-
-            <Route path="/technician-board" element={
-              <ProtectedRoute permission="projects.technician">
-                <TechnicianBoard />
-              </ProtectedRoute>
-            } />
-
-            <Route path="/developer-board" element={
-              <ProtectedRoute>
-                <DeveloperBoard />
-              </ProtectedRoute>
-            } />
-
-            <Route path="/inventory" element={
-              <ProtectedRoute permission="devices.view">
-                <Inventory />
-              </ProtectedRoute>
-            } />
-            <Route path="/kits" element={
-              <ProtectedRoute permission="devices.view">
-                <Kits />
-              </ProtectedRoute>
-            } />
-            <Route path="/invoices" element={
-              <ProtectedRoute permission="invoices.view" blockedRoles={INVOICE_BLOCKED_ROLES}>
-                <Invoices />
-              </ProtectedRoute>
-            } />
-            <Route path="/invoices/:id" element={
-              <ProtectedRoute permission="invoices.view" blockedRoles={INVOICE_BLOCKED_ROLES}>
-                <Invoices />
-              </ProtectedRoute>
-            } />
-            <Route path="/customer-dashboard" element={
-              <ProtectedRoute roles={CUSTOMER_DASHBOARD_ROLES}>
-                <CustomerDashboard />
-              </ProtectedRoute>
-            } />
-            <Route path="/devices/new" element={
-              <ProtectedRoute permission="devices.create">
-                <DeviceForm />
-              </ProtectedRoute>
-            } />
-            <Route path="/devices/:id" element={
-              <ProtectedRoute permission="devices.view">
-                <DeviceDetails />
-              </ProtectedRoute>
-            } />
-
-
-            <Route path="/users" element={
-              <ProtectedRoute permission={['users.view', 'users.invite_technician']}>
-                <UserManagement />
-              </ProtectedRoute>
-            } />
-
-            <Route path="/logs" element={
-              <ProtectedRoute permission="logs.view">
-                <ActivityLogs />
-              </ProtectedRoute>
-            } />
-
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          {routes}
         </div>
       </div>
     </div>
@@ -316,7 +413,8 @@ export default function App() {
 
     if (savedUser && savedToken && savedPerms && savedUser !== 'undefined' && savedPerms !== 'undefined') {
       try {
-        setUser(JSON.parse(savedUser));
+        const saved = JSON.parse(savedUser);
+        setUser({ ...saved, role: roleName(saved.role) });
         setPermissions(JSON.parse(savedPerms));
 
         // Async fetch latest permissions to keep UI in sync

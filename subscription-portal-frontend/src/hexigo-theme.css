@@ -276,6 +276,22 @@ html[data-theme] .table > thead > tr > th {
 .sidebar-signout:hover { filter: brightness(1.1); }
 :is(.sidebar-link, .sidebar-signout, .sidebar-toggle):focus-visible { outline: 2px solid #fb923c; outline-offset: 2px; }
 
+/* Count beside a menu item (a dot when the menu is collapsed) */
+.sidebar-badge {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+.sidebar-badge.is-dot { position: absolute; top: 8px; right: 10px; min-width: 9px; width: 9px; height: 9px; padding: 0; border-radius: 50%; }
+
 /* ---- Top bar ---- */
 .navbar-container {
   position: fixed;
@@ -342,7 +358,7 @@ html[data-theme] .table > thead > tr > th {
 }
 
 /* ---- Sign-in page ---- */
-.login-page { display: grid; min-height: 100vh; }
+.login-page { display: grid; min-height: 100vh; min-height: 100svh; }
 .login-brand { display: none; }
 .login-main {
   display: flex;
@@ -366,6 +382,19 @@ html[data-theme] .table > thead > tr > th {
 .login-card-body { padding: 2rem; }
 .login-card h2 { font-size: 1.5rem; font-weight: 700; }
 .login-card .login-logo { height: 40px; margin-bottom: 1.5rem; }
+.login-eye { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 44px; height: 100%; }
+.login-help { text-wrap: balance; }
+/* Phones (technicians): 16px text, so the phone doesn't zoom in on a tapped box, and easy tap sizes */
+@media (max-width: 575.98px) {
+  .login-main { padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom)); }
+  .login-card-body { padding: 1.5rem 1.25rem; }
+  .login-card h2 { font-size: 1.35rem; }
+  .login-card .login-logo { height: 36px; margin-bottom: 1.25rem; }
+  .login-card .form-control { height: 50px; font-size: 16px !important; }
+  .login-card .form-label { font-size: 0.875rem !important; }
+  .login-card .invalid-feedback, .login-help span { font-size: 0.8125rem !important; }
+  .login-card .btn-premium { min-height: 52px; font-size: 1rem; }
+}
 [data-theme='dark'] .login-logo-light, :root:not([data-theme='dark']) .login-logo-dark { display: none; }
 @media (min-width: 992px) {
   .login-page { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }

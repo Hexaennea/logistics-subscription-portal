@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { API_URL } from '../config';
+import { technicianLabel } from '../utils/technicians';
 import { useAuth } from '../App';
 import Select from '../components/AppSelect';
 import CreatableSelect from 'react-select/creatable';
@@ -14,7 +15,7 @@ import { Save, X, Calculator, Plus, AlertTriangle } from 'lucide-react';
 import SkeletonLoader from '../components/SkeletonLoader';
 
 // slotName: the quota item this card is for (e.g. "FMB920(Teltonika)", "Fuel Sensor"); '' = any item
-// kind: 'device' (picked from stock) or 'sim' (SIM card; saved on the GPS tracker of this truck)
+// kind: 'device' (picked from stock) or 'sim' (SIM card; saved on one of the devices, see simHosts)
 const emptyDevice = (slotName = '', kind = 'device') => ({
   id: `${Date.now()}-${Math.random()}`,
   slot_name: slotName,
@@ -48,12 +49,16 @@ const slotOrder = (type) => {
 };
 const truckOption = (t) => ({ value: t.id, label: `${t.truck_number || t['Truck Number']}${isNewTruckId(t.id) ? ' (new)' : ''}` });
 
-export default function DeviceForm() {
+// invoice: { id, number, customerId, customerName } shows the form inside the ticket panel for that
+// invoice (else it is the /devices/new page, which reads them from the URL). onAssigned runs after
+// saving; guardRef receives the "discard changes?" check for the panel's own close buttons.
+export default function DeviceForm({ invoice, onAssigned, guardRef }) {
+  const embedded = Boolean(invoice);
   const navigate = useNavigate();
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
-  const invoiceNumber = searchParams.get('invoice');     // invoice number (display)
-  const invoiceId = searchParams.get('invoiceId');       // invoice UUID (for per-invoice quota)
+  const invoiceNumber = invoice?.number || searchParams.get('invoice');     // invoice number (display)
+  const invoiceId = invoice?.id || searchParams.get('invoiceId');       // invoice UUID (for per-invoice quota)
   const [loading, setLoading] = useState(true);   // first load of the page data
   const [saving, setSaving] = useState(false);     // Assign Devices & Create Project in progress
   const [initialDataLoaded, setInitialDataLoaded] = useState(false);
@@ -105,6 +110,14 @@ export default function DeviceForm() {
 
   // Baseline is taken once the initial data (incl. a customer pre-filled from the URL) has loaded
   const { guard, markClean } = useUnsavedChanges([formData, projectData, devices], initialDataLoaded);
+  useEffect(() => {
+    if (!guardRef) return undefined;
+    guardRef.current = guard;
+    return () => { guardRef.current = null; };
+  }, [guard, guardRef]);
+  // The panel scrolls by itself, so window.scrollTo below doesn't reach the message
+  const errorRef = useRef(null);
+  useEffect(() => { if (embedded && error) errorRef.current?.scrollIntoView({ block: 'center' }); }, [embedded, error, saving]);
   const { guard: guardSimModal } = useUnsavedChanges(newSimValue, showSimModal);
 
 
@@ -114,8 +127,8 @@ export default function DeviceForm() {
       await Promise.all([
         (async () => {
           const fetchedCustomers = await fetchCustomers();
-          const cId = searchParams.get('customerId');
-          const cName = searchParams.get('customerName');
+          const cId = invoice?.customerId || searchParams.get('customerId');
+          const cName = invoice?.customerName || searchParams.get('customerName');
 
           if (cId && cName) {
             setFormData(prev => ({ ...prev, customer_id: cId }));
@@ -412,6 +425,38 @@ export default function DeviceForm() {
     && (!dev.slot_name || i.device_name === dev.slot_name)
   );
 
+  // Ticket panel: a SIM for an invoice without a SIM line, either the customer's own or one from our
+  // stock. Switched on under Registration Details and saved on the device that uses it, like a SIM of the invoice.
+  const ownSimIndex = devices.findIndex(d => d.own_sim);
+  const ownSim = devices[ownSimIndex];
+  const invoiceHasSim = devices.some(d => d.kind === 'sim' && !d.own_sim);
+  // The devices that can hold a SIM: the GPS trackers; without one the fuel sensors (GPS + fuel devices
+  // are saved as sensors), then the cameras, then any device
+  const simHosts = () => {
+    const cards = devices.filter(d => d.kind !== 'sim');
+    const ofType = ['tracker', 'sensor', 'camera']
+      .map(type => cards.filter(d => (d.device_type || (deviceTypeMap[d.slot_name] || '').toLowerCase()) === type))
+      .find(list => list.length > 0);
+    return ofType || cards;
+  };
+  const simHostName = simHosts().length === 1 ? deviceTitle(simHosts()[0], 0) : 'device';
+  const toggleOwnSim = (on) => {
+    setError('');
+    setDevices(prev => (on
+      ? [...prev, { ...emptyDevice('SIM', 'sim'), own_sim: true }]
+      : prev.filter(d => !d.own_sim)));
+  };
+
+  // 'others' = the customer's own SIM, 'hexigo' = company SIM; switching clears the details of the other
+  const chooseSimOwner = (source) => {
+    setError('');
+    setDevices(prev => prev.map(d => (d.own_sim
+      ? { ...d, sim_source_id: source, sim_inventory_id: '', sim_number: '', sim_provider_id: '', sim_device_name: '' }
+      : d)));
+  };
+  const companySims = simInventoryItems.filter(i => i.ownership_type !== 'Customer Own Device');
+  const companySimOption = (i) => ({ value: i.id, label: `${i.sim_number} (${[i.device_name, i.sim_provider].filter(Boolean).join(', ')})` });
+
   const isItemSelected = (invId, currentIndex) => {
     return devices.some((d, i) => i !== currentIndex && d.inventory_id === invId);
   };
@@ -473,14 +518,14 @@ export default function DeviceForm() {
       setSaving(false);
       return;
     }
-    // SIM cards are saved on the GPS tracker(s) of this truck, one SIM per tracker
+    // SIM cards are saved on the devices that can hold one, one SIM each
     const simCards = devices.filter(d => d.kind === 'sim');
     const deviceCards = devices.filter(d => d.kind !== 'sim');
-    const trackerCards = deviceCards.filter(d => d.device_type === 'tracker');
-    if (simCards.length > trackerCards.length) {
-      setError(trackerCards.length === 0
-        ? 'A SIM needs a GPS tracker. Select the GPS tracker for this truck.'
-        : 'Each GPS tracker takes one SIM. This truck has more SIMs than GPS trackers.');
+    const hostCards = simHosts();
+    if (simCards.length > hostCards.length) {
+      setError(hostCards.length === 0
+        ? 'A SIM needs a device. This invoice has no device left to register.'
+        : 'Each device takes one SIM. This truck has more SIMs than devices that use one.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       setSaving(false);
       return;
@@ -489,6 +534,16 @@ export default function DeviceForm() {
       const dev = devices[i];
       if (dev.kind === 'sim') {
         const hexigo = dev.sim_source_id?.toLowerCase() === 'hexigo';
+        if (dev.own_sim) {
+          const problem = !dev.sim_source_id ? 'Please choose Own SIM or Company SIM, or turn the SIM number off.'
+            : hexigo && !dev.sim_inventory_id ? 'Please select the company SIM.'
+              : !dev.sim_number ? 'Please enter the SIM Number.' : '';
+          if (!problem) continue;
+          setError(problem);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          setSaving(false);
+          return;
+        }
         if (!dev.sim_source_id || !dev.sim_number || !dev.sim_provider_id || !dev.sim_expiry_date || (hexigo && !dev.sim_inventory_id)) {
           setError(`Please fill all SIM details for ${deviceTitle(dev, i)} (Bought From, SIM Number, Provider and SIM Expiry Date).`);
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -534,7 +589,7 @@ export default function DeviceForm() {
       // Every device goes on the one truck (existing id, or a new truck number + key)
       const newTruck = isNewTruckId(formData.truck_id) ? trucks.find(t => t.id === formData.truck_id) : null;
       const formattedDevices = deviceCards.map((dev) => {
-        const sim = dev.device_type === 'tracker' ? simCards[trackerCards.indexOf(dev)] : null;
+        const sim = simCards[hostCards.indexOf(dev)] || null;
         const payload = {
           ...dev,
           has_sim: !!sim,
@@ -543,6 +598,7 @@ export default function DeviceForm() {
           sim_source_id: sim ? sim.sim_source_id : '',
           sim_provider_id: sim ? sim.sim_provider_id : '',
           sim_device_name: sim ? sim.sim_device_name : '',
+          extra_sim: Boolean(sim?.own_sim), // switched on here, not on the invoice
           sim_expiry_date: sim ? sim.sim_expiry_date : dev.sim_expiry_date,
           truck_id: newTruck ? null : formData.truck_id,
           customer_id: formData.customer_id,
@@ -575,8 +631,9 @@ export default function DeviceForm() {
         project: projectPayload
       }, { headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` } });
 
-      // Project Coordinators have no Invoices page; send them back to Device Assignments
-      if ((invoiceId || invoiceNumber) && user?.role !== 'Project Coordinator') {
+      if (embedded) return onAssigned();
+      // Admins have no Invoices page; send them back to Device Assignments
+      if ((invoiceId || invoiceNumber) && user?.role !== 'Admin') {
         navigate(`/invoices/${invoiceId || invoiceNumber}`);
       } else {
         navigate('/devices');
@@ -598,9 +655,56 @@ export default function DeviceForm() {
     );
   }
 
+  // Last on the page; first in the panel, where it opens from "Add technician"
+  const installationCard = (
+    <div className={`glass-card rounded-4 border p-4 ${embedded ? 'mb-4' : 'mt-4'}`}>
+      <h5 className="fw-bold mb-4 text-primary">Assign Installation</h5>
+      <div className="row g-4">
+        <div className="col-md-6">
+          <label className="form-label text-muted fw-semibold">Technician *</label>
+          <Select
+            options={portalUsers.filter(u => u.role === 'Technician').map(u => ({ value: u.id, label: technicianLabel(u) }))}
+            value={portalUsers.map(u => ({ value: u.id, label: technicianLabel(u) })).find(o => o.value === projectData.technician_id)}
+            onChange={(opt) => setProjectData({ ...projectData, technician_id: opt ? opt.value : '' })}
+            placeholder="Select Technician..."
+            isClearable
+          />
+        </div>
+        <div className="col-md-6">
+          <label className="form-label text-muted fw-semibold">Priority</label>
+          <Select
+            options={['Low', 'Medium', 'High', 'Critical'].map(p => ({ value: p, label: p }))}
+            value={{ value: projectData.priority, label: projectData.priority }}
+            onChange={(opt) => setProjectData({ ...projectData, priority: opt.value })}
+          />
+        </div>
+        <div className="col-md-6">
+          <label className="form-label text-muted fw-semibold">Expected Installation Date *</label>
+          <input
+            type="datetime-local"
+            className="form-control form-control-premium"
+            min={todayInputMin()}
+            value={projectData.eta}
+            onChange={(e) => setProjectData({ ...projectData, eta: e.target.value })}
+          />
+        </div>
+        <div className="col-md-12">
+          <label className="form-label text-muted fw-semibold">Remarks / Instructions for Technician</label>
+          <textarea
+            className="form-control form-control-premium"
+            rows="3"
+            placeholder="Additional instructions for the technician..."
+            value={projectData.remarks}
+            onChange={(e) => setProjectData({ ...projectData, remarks: e.target.value })}
+          ></textarea>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="container-fluid py-4 max-w-5xl">
-      <div className="d-flex justify-content-between align-items-center mb-4">
+    <div className={embedded ? 'tp-embed' : 'container-fluid py-4 max-w-5xl'}>
+      {!embedded && <div className="d-flex justify-content-between align-items-center mb-4">
         <div>
           <h2 className="fw-extrabold mb-1">Register New Device</h2>
           <p className="text-muted mb-0">Select an in-stock device and configure its subscription.</p>
@@ -609,18 +713,19 @@ export default function DeviceForm() {
           <X size={18} />
           <span>Cancel</span>
         </button>
-      </div>
+      </div>}
 
-      {error && <div className="alert alert-danger border-0 rounded-3 p-3 mb-4">{error}</div>}
+      {error && <div ref={errorRef} role="alert" className="alert alert-danger border-0 rounded-3 p-3 mb-4">{error}</div>}
 
       <form onSubmit={handleSubmit}>
         <div className="row g-4">
           <div className="col-12">
+            {embedded && formData.customer_id && hasQuota && installationCard}
             {/* Customer, Truck, and Date Selection - Top Priority */}
             <div className="glass-card rounded-4 border p-4 mb-4">
               <h5 className="fw-bold mb-4 text-primary">Registration Details</h5>
               <div className="row g-3">
-                <div className="col-md-4">
+                <div className={embedded ? 'd-none' : 'col-md-4'}>
                   <label className="form-label text-muted fw-semibold d-flex justify-content-between align-items-center">
                     <span>Select Customer <span className="text-danger">*</span></span>
                   </label>
@@ -667,6 +772,71 @@ export default function DeviceForm() {
                   <input type="datetime-local" className="form-control form-control-premium" name="purchase_date" value={formData.purchase_date} onChange={handleGlobalChange} required />
                 </div>
               </div>
+              {embedded && hasQuota && (
+                <div className="mt-3 p-3 rounded-3 border">
+                  <div className="form-check form-switch d-flex align-items-center gap-2 mb-0">
+                    <input id="own-sim" type="checkbox" role="switch" className="form-check-input mt-0" checked={invoiceHasSim || Boolean(ownSim)} disabled={invoiceHasSim} onChange={e => toggleOwnSim(e.target.checked)} />
+                    <label htmlFor="own-sim" className="form-check-label fw-semibold">SIM number</label>
+                  </div>
+                  <small className="text-muted d-block mt-1">{invoiceHasSim
+                    ? 'This invoice includes a SIM. Fill in its details under Devices to Register.'
+                    : `Turn on to add a SIM to the ${simHostName}.`}</small>
+                  {ownSim && (
+                    <div className="d-flex flex-wrap gap-4 mt-3" role="radiogroup" aria-label="Whose SIM">
+                      {[
+                        ['others', 'Own SIM', "Customer's own SIM", false],
+                        ['hexigo', 'Company SIM', quotaSimModels.size ? 'The SIMs on this invoice are used up' : 'From Hexigo stock', quotaSimModels.size > 0]
+                      ].map(([source, label, hint, disabled]) => (
+                        <div key={source} className="form-check mb-0">
+                          <input id={`sim-owner-${source}`} type="radio" name="sim-owner" className="form-check-input" checked={ownSim.sim_source_id === source} disabled={disabled} onChange={() => chooseSimOwner(source)} />
+                          <label htmlFor={`sim-owner-${source}`} className="form-check-label fw-semibold">{label}</label>
+                          <small className="text-muted d-block">{hint}</small>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {ownSim?.sim_source_id && (
+                    <div className="row g-3 mt-0">
+                      <div className="col-md-6">
+                        <label htmlFor="own-sim-number" className="form-label text-muted fw-semibold">SIM Number <span className="text-danger">*</span></label>
+                        {ownSim.sim_source_id === 'hexigo' ? (
+                          <Select
+                            inputId="own-sim-number"
+                            options={companySims.map(companySimOption)}
+                            value={companySims.filter(i => i.id === ownSim.sim_inventory_id).map(companySimOption)[0] || null}
+                            onChange={(option) => handleDeviceSelectChange(ownSimIndex, 'sim_inventory_id', option)}
+                            placeholder="Search company SIMs..."
+                            noOptionsMessage={() => 'No company SIM in stock'}
+                            isClearable
+                            styles={customSelectStyles}
+                            menuPortalTarget={document.body}
+                          />
+                        ) : (
+                        <input id="own-sim-number" type="text" className="form-control form-control-premium" maxLength={30} value={ownSim.sim_number} onChange={e => updateDevice(ownSimIndex, 'sim_number', e.target.value.replace(/\s+/g, ''))} placeholder="SIM ICCID or Phone Number" />
+                        )}
+                      </div>
+                      <div className="col-md-6">
+                        <label className="form-label text-muted fw-semibold">SIM Provider (optional)</label>
+                        <Select
+                          options={simProviders}
+                          value={simProviders.find(o => o.value === ownSim.sim_provider_id) || null}
+                          onChange={(option) => handleDeviceSelectChange(ownSimIndex, 'sim_provider_id', option)}
+                          placeholder="Select Provider..."
+                          aria-label="SIM Provider"
+                          isClearable
+                          isDisabled={ownSim.sim_source_id === 'hexigo'}
+                          styles={customSelectStyles}
+                          menuPortalTarget={document.body}
+                        />
+                      </div>
+                      <div className="col-md-6">
+                        <label htmlFor="own-sim-expiry" className="form-label text-muted fw-semibold">SIM Expiry Date (optional)</label>
+                        <input id="own-sim-expiry" type="date" className="form-control form-control-premium" value={ownSim.sim_expiry_date} onChange={e => updateDevice(ownSimIndex, 'sim_expiry_date', e.target.value)} />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               {/* Quota summary bar — shown only when quota is loaded and has device types */}
               {availableQuota !== null && hasQuota && Object.keys(totalQuota).length > 0 && (
                 <div className="mt-3 p-3 rounded-3 border" style={{ background: '#f0f4ff' }}>
@@ -734,6 +904,7 @@ export default function DeviceForm() {
                 </div>
 
                 {devices.map((dev, index) => {
+                  if (dev.own_sim) return null; // shown under Registration Details
                   const isHexigoSim = dev.sim_source_id?.toLowerCase() === 'hexigo';
                   return (
                     <div key={dev.id} className="glass-card rounded-4 border p-3 mb-3 position-relative">
@@ -771,7 +942,7 @@ export default function DeviceForm() {
                       )}
 
                       {dev.kind === 'sim' && (<>
-                      <small className="text-muted d-block mb-2">This SIM is fitted in the GPS tracker on this truck.</small>
+                      <small className="text-muted d-block mb-2">This SIM is fitted in the {simHostName} on this truck.</small>
                       {dev.has_sim && (
                         <div className="row g-2">
                           <div className="col-md-6">
@@ -851,55 +1022,12 @@ export default function DeviceForm() {
 
 
 
-                {/* Installation Details Section */}
-                <div className="glass-card rounded-4 border p-4 mt-4">
-                  <h5 className="fw-bold mb-4 text-primary">Assign Installation</h5>
-                  <div className="row g-4">
-                    <div className="col-md-6">
-                      <label className="form-label text-muted fw-semibold">Technician *</label>
-                      <Select
-                        options={portalUsers.filter(u => u.role === 'Technician').map(u => ({ value: u.id, label: u.name }))}
-                        value={portalUsers.map(u => ({ value: u.id, label: u.name })).find(o => o.value === projectData.technician_id)}
-                        onChange={(opt) => setProjectData({ ...projectData, technician_id: opt ? opt.value : '' })}
-                        placeholder="Select Technician..."
-                        isClearable
-                      />
-                    </div>
-                    <div className="col-md-6">
-                      <label className="form-label text-muted fw-semibold">Priority</label>
-                      <Select
-                        options={['Low', 'Medium', 'High', 'Critical'].map(p => ({ value: p, label: p }))}
-                        value={{ value: projectData.priority, label: projectData.priority }}
-                        onChange={(opt) => setProjectData({ ...projectData, priority: opt.value })}
-                      />
-                    </div>
-                    <div className="col-md-6">
-                      <label className="form-label text-muted fw-semibold">Expected Installation Date *</label>
-                      <input
-                        type="datetime-local"
-                        className="form-control form-control-premium"
-                        min={todayInputMin()}
-                        value={projectData.eta}
-                        onChange={(e) => setProjectData({ ...projectData, eta: e.target.value })}
-                      />
-                    </div>
-                    <div className="col-md-12">
-                      <label className="form-label text-muted fw-semibold">Remarks / Instructions for Technician</label>
-                      <textarea
-                        className="form-control form-control-premium"
-                        rows="3"
-                        placeholder="Additional instructions for the technician..."
-                        value={projectData.remarks}
-                        onChange={(e) => setProjectData({ ...projectData, remarks: e.target.value })}
-                      ></textarea>
-                    </div>
-                  </div>
-                </div>
+                {!embedded && installationCard}
 
-                <div className="mt-4">
+                <div className={embedded ? 'tp-submit' : 'mt-4'}>
                   <button type="submit" className="btn btn-primary w-100 py-3 d-flex align-items-center justify-content-center gap-2 fs-5" disabled={saving || !formData.customer_id || (availableQuota && Object.values(availableQuota).reduce((a, b) => a + b, 0) === 0)}>
                     {saving ? <span className="spinner-border spinner-border-sm" /> : <Save size={20} />}
-                    <span>{saving ? 'Assigning devices...' : 'Assign Devices & Create Project'}</span>
+                    <span>{saving ? 'Assigning devices...' : embedded ? 'Assign technician' : 'Assign Devices & Create Project'}</span>
                   </button>
                 </div>
               </>

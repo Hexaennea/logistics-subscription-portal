@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const pool = require('../config/db');
+const { ADMIN_ROLE, roleName, savedNames } = require('../utils/roles');
 
 const JWT_SECRET = process.env.JWT_SECRET_LOGISTICS || 'subscription-portal-default-secret-key-123456';
 
@@ -9,7 +10,7 @@ function createToken(user) {
         {
             id: user.id,
             email: user.email,
-            role: user.role,
+            role: roleName(user.role),
             name: user.name
         },
         JWT_SECRET,
@@ -85,7 +86,7 @@ async function verifyToken(req, res, next) {
             );
 
             if (rows.length > 0) {
-                const user = rows[0];
+                const user = { ...rows[0], role: roleName(rows[0].role) };
                 userCache[decoded.id] = { user, timestamp: Date.now() };
                 if (!user.is_active) {
                     return res.status(403).json({ message: 'Your account has been deactivated' });
@@ -104,7 +105,7 @@ async function verifyToken(req, res, next) {
                 id: decoded.id,
                 email: decoded.email || 'user@example.com',
                 name: decoded.name || decoded.email || 'User',
-                role: decoded.role || 'user',
+                role: roleName(decoded.role) || 'user',
                 is_active: 1
             };
             return next();
@@ -137,8 +138,8 @@ async function getRolePermissions(role) {
 
     try {
         const [rows] = await pool.query(
-            "SELECT permissions FROM `portal_role_permissions` WHERE role = ? LIMIT 1",
-            [role]
+            "SELECT permissions FROM `portal_role_permissions` WHERE role IN (?) ORDER BY role LIMIT 1", // 'Admin' before its old name
+            [savedNames(role)]
         );
         if (rows.length === 0) {
             return [];
@@ -157,9 +158,9 @@ async function getRolePermissions(role) {
             }
         }
 
-        // Project Coordinators can always invite Technician accounts (and only Technicians —
+        // Admins can always invite Technician accounts (and only Technicians —
         // the role restriction is enforced in routes/auth.js) and onboard customers
-        if (role === 'Project Coordinator') {
+        if (role === ADMIN_ROLE) {
             ['users.invite_technician', 'customers.view', 'customers.create'].forEach(perm => {
                 if (!permissions.includes(perm)) permissions.push(perm);
             });

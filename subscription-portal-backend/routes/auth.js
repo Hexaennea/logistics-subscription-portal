@@ -3,14 +3,18 @@ const bcrypt = require('bcrypt');
 const { v4: uuidv4 } = require('uuid');
 const pool = require('../config/db');
 const { createToken, verifyToken, requirePermission, userHasPermission, getRolePermissions, clearPermissionsCache, clearUserCache } = require('../middleware/auth');
+const { roleName, savedNames } = require('../utils/roles');
 
 // Roles a portal user can hold
-const VALID_PORTAL_ROLES = ['Super Admin', 'Sales Admin', 'Sales Executive', 'Support Team', 'Technician', 'Project Coordinator', 'Developer', 'Read Only Viewer'];
-// The only role a user with just "users.invite_technician" (e.g. Project Coordinator) may create
+const VALID_PORTAL_ROLES = ['Super Admin', 'Sales Admin', 'Sales Executive', 'Support Team', 'Technician', 'Admin', 'Developer', 'Read Only Viewer'];
+// The only role a user with just "users.invite_technician" (e.g. Admin) may create
 const TECHNICIAN_ROLE = 'Technician';
 const { logActivity } = require('../config/helpers');
+const { withMobileNumbers, readMobileNumber, saveMobileNumber } = require('../services/staffPhone');
+const { withPhotos } = require('../services/staffPhoto');
 
 const router = express.Router();
+router.use(require('./staffPhotos')); // /me/profile, /me/photo and /users/:id/photo
 
 // ─── LOGIN ───────────────────────────────────────────────────────────────────
 router.post('/login', async (req, res) => {
@@ -60,7 +64,7 @@ router.post('/login', async (req, res) => {
                 id: user.id,
                 email: user.email,
                 name: user.name,
-                role: user.role
+                role: roleName(user.role)
             }
         });
     } catch (err) {
@@ -88,6 +92,36 @@ router.get('/me', verifyToken, async (req, res) => {
     }
 });
 
+// ─── ONLINE / OFFLINE ────────────────────────────────────────────────────────
+// Online = the technician can be given new jobs. Only technicians have it, and each sets their own.
+const technicianOnly = (req, res, next) => (req.user.role === TECHNICIAN_ROLE
+    ? next()
+    : res.status(403).json({ message: 'Only technicians can go online or offline' }));
+
+router.get('/me/online', verifyToken, technicianOnly, async (req, res) => {
+    try {
+        const [[row]] = await pool.query("SELECT is_online FROM `portal_users` WHERE id = ? LIMIT 1", [req.user.id]);
+        res.json({ is_online: Boolean(row?.is_online) });
+    } catch (err) {
+        console.error("Fetch online status error:", err.message);
+        res.status(500).json({ message: 'Internal server error fetching the online status' });
+    }
+});
+
+router.put('/me/online', verifyToken, technicianOnly, async (req, res) => {
+    const { is_online } = req.body;
+    if (typeof is_online !== 'boolean') {
+        return res.status(400).json({ message: 'is_online must be true or false' });
+    }
+    try {
+        await pool.query("UPDATE `portal_users` SET is_online = ? WHERE id = ?", [is_online ? 1 : 0, req.user.id]);
+        res.json({ is_online });
+    } catch (err) {
+        console.error("Update online status error:", err.message);
+        res.status(500).json({ message: 'Internal server error updating the online status' });
+    }
+});
+
 // ─── LOGOUT ──────────────────────────────────────────────────────────────────
 router.post('/logout', verifyToken, async (req, res) => {
     try {
@@ -103,7 +137,7 @@ router.post('/logout', verifyToken, async (req, res) => {
 // ─── GET PORTAL USERS ────────────────────────────────────────────────────────
 router.get('/users', verifyToken, requirePermission(['users.view', 'users.invite_technician']), async (req, res) => {
     try {
-        // Technician-only users (can invite technicians but not any role, e.g. Project Coordinator)
+        // Technician-only users (can invite technicians but not any role, e.g. Admin)
         // see the technician list only, even if they also hold users.view
         const canInviteAnyRole = await userHasPermission(req.user, 'users.invite');
         const canInviteTechnician = await userHasPermission(req.user, 'users.invite_technician');
@@ -111,16 +145,50 @@ router.get('/users', verifyToken, requirePermission(['users.view', 'users.invite
         const canViewAll = !technicianOnly && await userHasPermission(req.user, 'users.view');
         const [rows] = canViewAll
             ? await pool.query(
-                "SELECT id, email, name, role, is_active, created_at FROM `portal_users` ORDER BY created_at DESC"
+                "SELECT id, email, name, role, is_active, is_online, created_at FROM `portal_users` ORDER BY created_at DESC"
             )
             : await pool.query(
-                "SELECT id, email, name, role, is_active, created_at FROM `portal_users` WHERE role = ? ORDER BY created_at DESC",
+                "SELECT id, email, name, role, is_active, is_online, created_at FROM `portal_users` WHERE role = ? ORDER BY created_at DESC",
                 [TECHNICIAN_ROLE]
             );
-        res.json(rows);
+        res.json(await withPhotos(await withMobileNumbers(rows.map(u => ({ ...u, role: roleName(u.role) })))));
     } catch (err) {
         console.error("Fetch users error:", err.message);
         res.status(500).json({ message: 'Internal server error fetching users' });
+    }
+});
+
+// ─── SALES STAFF (Super Admin): customers added and documents made by each one ───
+router.get('/users/sales-summary', verifyToken, async (req, res) => {
+    if (req.user.role !== 'Super Admin') {
+        return res.status(403).json({ message: 'Only a Super Admin can open the sales staff list' });
+    }
+    try {
+        const [rows] = await pool.query(`
+            SELECT u.id, u.name, u.email, u.role, u.is_active,
+                   COALESCE(d.proformas, 0) as proformas,
+                   COALESCE(d.invoices, 0) as invoices,
+                   COALESCE(d.invoice_value, 0) as invoice_value,
+                   d.last_invoice_at,
+                   (SELECT COUNT(*) FROM portal_activity_logs l WHERE l.user_id = u.id AND l.action = 'customer_create') as customers
+            FROM portal_users u
+            LEFT JOIN (
+                SELECT created_by,
+                       SUM(document_type = 'proforma') as proformas,
+                       SUM(document_type <> 'proforma') as invoices,
+                       SUM(CASE WHEN document_type <> 'proforma' THEN total_amount ELSE 0 END) as invoice_value,
+                       MAX(CASE WHEN document_type <> 'proforma' THEN created_at END) as last_invoice_at
+                FROM (SELECT created_by, COALESCE(document_type, 'invoice') as document_type, total_amount, created_at
+                      FROM portal_invoices WHERE status NOT IN ('cancelled', 'declined', 'rejected')) docs
+                GROUP BY created_by
+            ) d ON d.created_by = u.id
+            WHERE u.role IN ('Sales Admin', 'Sales Executive')
+            ORDER BY u.name`);
+        const staff = rows.map(r => ({ ...r, proformas: Number(r.proformas), invoices: Number(r.invoices), invoice_value: Number(r.invoice_value) }));
+        res.json(await withMobileNumbers(staff));
+    } catch (err) {
+        console.error("Fetch sales staff error:", err.message);
+        res.status(500).json({ message: 'Failed to load the sales staff' });
     }
 });
 
@@ -130,9 +198,9 @@ router.get('/users', verifyToken, requirePermission(['users.view', 'users.invite
 router.get('/users/assignable', verifyToken, async (req, res) => {
     try {
         const [rows] = await pool.query(
-            "SELECT id, email, name, role, is_active FROM `portal_users` WHERE is_active = 1 ORDER BY name ASC"
+            "SELECT id, email, name, role, is_active, is_online FROM `portal_users` WHERE is_active = 1 ORDER BY name ASC"
         );
-        res.json(rows);
+        res.json(await withPhotos(rows.map(u => ({ ...u, role: roleName(u.role) }))));
     } catch (err) {
         console.error("Fetch assignable users error:", err.message);
         res.status(500).json({ message: 'Internal server error fetching users' });
@@ -164,6 +232,9 @@ router.post('/users', verifyToken, requirePermission(['users.invite', 'users.inv
             return res.status(400).json({ message: 'User with this email already exists' });
         }
 
+        const mobile = req.body.mobile_number ? await readMobileNumber(req.body.mobile_number) : null;
+        if (mobile?.problem) return res.status(400).json({ message: mobile.problem });
+
         const id = uuidv4();
         const hashedPassword = await bcrypt.hash(password, 10);
 
@@ -172,6 +243,7 @@ router.post('/users', verifyToken, requirePermission(['users.invite', 'users.inv
              VALUES (?, ?, ?, ?, ?, 1)`,
             [id, email, hashedPassword, name, role]
         );
+        if (mobile) await saveMobileNumber(id, mobile.value);
 
         await logActivity(req.user.id, req.user.email, 'user_invite', { invitee: email, role }, req.ip);
 
@@ -185,7 +257,7 @@ router.post('/users', verifyToken, requirePermission(['users.invite', 'users.inv
     }
 });
 
-// Full permission → any user; 'users.invite_technician' (e.g. Project Coordinator) → Technician accounts only
+// Full permission → any user; 'users.invite_technician' (e.g. Admin) → Technician accounts only
 const allowTechnicianManager = (fullPermission) => async (req, res, next) => {
     try {
         if (await userHasPermission(req.user, fullPermission)) return next();
@@ -216,10 +288,14 @@ router.put('/users/:id', verifyToken, allowTechnicianManager('users.invite'), as
             return res.status(400).json({ message: 'Email is already used by another user' });
         }
 
+        const mobile = req.body.mobile_number !== undefined ? await readMobileNumber(req.body.mobile_number) : null;
+        if (mobile?.problem) return res.status(400).json({ message: mobile.problem });
+
         await pool.query(
             "UPDATE `portal_users` SET name = ?, email = ? WHERE id = ?",
             [name, email, id]
         );
+        if (mobile) await saveMobileNumber(id, mobile.value);
         clearUserCache(id);
 
         await logActivity(req.user.id, req.user.email, 'user_update', { target_id: id, email, name }, req.ip);
@@ -271,7 +347,7 @@ router.put('/users/:id/role', verifyToken, requirePermission('users.status'), as
     const { id } = req.params;
     const { role } = req.body;
 
-    const validRoles = ['Super Admin', 'Sales Admin', 'Sales Executive', 'Support Team', 'Technician', 'Project Coordinator', 'Developer', 'Read Only Viewer'];
+    const validRoles = ['Super Admin', 'Sales Admin', 'Sales Executive', 'Support Team', 'Technician', 'Admin', 'Developer', 'Read Only Viewer'];
     if (!role || !validRoles.includes(role)) {
         return res.status(400).json({ message: 'Invalid role selection' });
     }
@@ -293,7 +369,7 @@ router.put('/users/:id/role', verifyToken, requirePermission('users.status'), as
         );
         clearUserCache(id);
 
-        await logActivity(req.user.id, req.user.email, 'user_role_updated', { user_id: id, email: userCheck[0].email, oldRole: userCheck[0].role, newRole: role }, req.ip);
+        await logActivity(req.user.id, req.user.email, 'user_role_updated', { user_id: id, email: userCheck[0].email, oldRole: roleName(userCheck[0].role), newRole: role }, req.ip);
 
         res.json({ message: 'User role updated successfully' });
     } catch (err) {
@@ -334,8 +410,9 @@ router.get('/roles', verifyToken, requirePermission('users.view'), async (req, r
     try {
         const [rows] = await pool.query("SELECT * FROM `portal_role_permissions`");
         const rolesObj = {};
-        rows.forEach(r => {
-            rolesObj[r.role] = typeof r.permissions === 'string' ? JSON.parse(r.permissions) : r.permissions;
+        // 'Admin' wins over a row saved under its old name
+        rows.sort((a, b) => (a.role === roleName(a.role)) - (b.role === roleName(b.role))).forEach(r => {
+            rolesObj[roleName(r.role)] = typeof r.permissions === 'string' ? JSON.parse(r.permissions) : r.permissions;
         });
         res.json(rolesObj);
     } catch (err) {
@@ -359,10 +436,10 @@ router.put('/roles/permissions', verifyToken, requirePermission('users.invite'),
 
     try {
         const permissionsString = JSON.stringify(permissions);
-        await pool.query(
-            "INSERT INTO `portal_role_permissions` (role, permissions) VALUES (?, ?) ON DUPLICATE KEY UPDATE permissions = ?",
-            [role, permissionsString, permissionsString]
-        );
+        const [saved] = await pool.query("UPDATE `portal_role_permissions` SET permissions = ? WHERE role IN (?)", [permissionsString, savedNames(role)]);
+        if (saved.affectedRows === 0) {
+            await pool.query("INSERT INTO `portal_role_permissions` (role, permissions) VALUES (?, ?)", [role, permissionsString]);
+        }
 
         clearPermissionsCache(role);
 

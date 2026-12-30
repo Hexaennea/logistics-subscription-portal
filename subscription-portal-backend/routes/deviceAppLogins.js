@@ -7,6 +7,7 @@ const { v4: uuidv4 } = require('uuid');
 const redisClient = require('../config/redis');
 const { logActivity, isLoginEmailTaken } = require('../config/helpers');
 const { insertPlanPurchase } = require('./purchases');
+const { customersToSetUp } = require('../services/appLogins');
 
 // Get all device app users
 router.get('/', verifyToken, async (req, res) => {
@@ -21,6 +22,16 @@ router.get('/', verifyToken, async (req, res) => {
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Failed to fetch device app users' });
+    }
+});
+
+// Customers whose installation is finished but who have no app login yet (Super Admin only)
+router.get('/needed', verifyToken, async (req, res) => {
+    try {
+        res.json(await customersToSetUp(db, req.user));
+    } catch (err) {
+        console.error('Fetch customers without app login error:', err);
+        res.status(500).json({ error: 'Failed to load the customers without an app login' });
     }
 });
 
@@ -41,7 +52,7 @@ router.get('/quota/:customerId', verifyToken, async (req, res) => {
 
         if (quotaRows.length === 0) {
             // needsPlan: no active plan of any kind, so the device app would refuse login.
-            // devicePlans: what a Project Coordinator can activate while creating the user (Device Custom Plans only).
+            // devicePlans: what an Admin can activate while creating the user (Device Custom Plans only).
             const [[[anyActive]], [devicePlans]] = await Promise.all([
                 db.query("SELECT COUNT(*) AS count FROM `subscription_plan_purchases` WHERE Customer_ID = ? AND status = 'active'", [customerId]),
                 db.query("SELECT id, plan_name, price, validity_days, is_lifetime, max_users FROM `subscription_plans` WHERE is_device_subscription = 1 AND is_active = 1 AND plan_name LIKE 'Device Custom Plan%' ORDER BY max_users ASC, plan_name ASC")
@@ -90,9 +101,9 @@ router.post('/', verifyToken, async (req, res) => {
     const id = uuidv4();
     const isActive = is_active !== undefined ? is_active : 1;
     // Customer without an active subscription:
-    //  - Project Coordinator may create the user anyway, optionally activating a plan with it
+    //  - Admin may create the user anyway, optionally activating a plan with it
     //  - every other role is blocked until a plan is activated in Purchases & Renewals
-    const isCoordinator = req.user?.role === 'Project Coordinator';
+    const isCoordinator = req.user?.role === 'Admin';
 
     const connection = await db.getConnection();
     try {

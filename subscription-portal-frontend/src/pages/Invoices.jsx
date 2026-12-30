@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import Select from '../components/AppSelect';
 import CreatableSelect from 'react-select/creatable';
 import axios from 'axios';
@@ -73,25 +73,30 @@ const kitPartLineType = (catalogType) => {
   return 'Device';
 };
 
+// Invoices and proformas share this page; the address decides which list is shown
+const listPath = (isProforma) => (isProforma ? '/proforma-invoices' : '/invoices');
+
 export default function Invoices() {
   const { id: routeInvoiceId } = useParams();
   const navigate = useNavigate();
+  const { pathname, search } = useLocation();
   const { user, checkPermission } = useAuth();
 
-  // Project Coordinators work with proformas only: they can create one (when their role has
+  // Admins work with proformas only: they can create one (when their role has
   // invoices.create) and view their own, but every other action stays hidden.
-  const proformaOnly = user?.role === 'Project Coordinator';
+  const proformaOnly = user?.role === 'Admin';
   const canCreate = !proformaOnly || checkPermission('invoices.create');
 
   const [activeTab, setActiveTab] = useState('view');
-  const [activeMainTab, setActiveMainTab] = useState(proformaOnly ? 'proforma' : 'invoices'); // 'invoices' or 'proforma'
+  const activeMainTab = proformaOnly || pathname.startsWith('/proforma-invoices') ? 'proforma' : 'invoices';
+  const basePath = listPath(activeMainTab === 'proforma');
   const [selectedInvoice, setSelectedInvoice] = useState(null);
   const [viewingInvoiceId, setViewingInvoiceId] = useState(null);
   const [invoiceView, setInvoiceView] = useState(null);
 
   const [invoices, setInvoices] = useState([]);
   const [loadingInvoices, setLoadingInvoices] = useState(true);
-  const [activeStatusTab, setActiveStatusTab] = useState(proformaOnly ? 'All' : 'All Invoices');
+  const [activeStatusTab, setActiveStatusTab] = useState(activeMainTab === 'proforma' ? 'All' : 'All Invoices');
   const [searchTerm, setSearchTerm] = useState('');
   const [sortBy, setSortBy] = useState('date_desc');
 
@@ -405,10 +410,10 @@ export default function Invoices() {
     resetInvoiceForm();
     if (returnTo) {
       setSelectedInvoice(invoices.find(i => String(i.id) === String(returnTo.id)) || returnTo);
-      navigate(`/invoices/${returnTo.id}`);
+      navigate(`${basePath}/${returnTo.id}`);
     } else {
       setSelectedInvoice(null);
-      navigate('/invoices');
+      navigate(basePath);
     }
   };
 
@@ -430,12 +435,26 @@ export default function Invoices() {
     fetchItemOptions();
   }, []);
 
+  // Switching between Invoices and Proforma Invoices: show the whole list and leave an open form
+  useEffect(() => {
+    setActiveStatusTab(activeMainTab === 'proforma' ? 'All' : 'All Invoices');
+    if (activeTab === 'create') {
+      formReturnRef.current = null;
+      resetInvoiceForm();
+    }
+  }, [activeMainTab]);
+
   useEffect(() => {
     if (routeInvoiceId && invoices.length > 0) {
       const found = invoices.find(i => i.id === routeInvoiceId || i.invoice_number === routeInvoiceId);
       if (found) {
         setSelectedInvoice(found);
         setActiveTab('view');
+        // Older links open proformas under /invoices: move them to their own address
+        const foundIsProforma = found.document_type === 'proforma';
+        if (foundIsProforma !== (activeMainTab === 'proforma')) {
+          navigate(`${listPath(foundIsProforma)}/${routeInvoiceId}${search}`, { replace: true });
+        }
       }
     } else if (!routeInvoiceId && selectedInvoice) {
       setSelectedInvoice(null);
@@ -655,7 +674,7 @@ export default function Invoices() {
   const discountExceedsOutstanding = (totals) => invoicePaid && parseFloat(totals.netTotal) < paidOnEditingInvoice - 0.005;
   const outstandingDiscountMessage = () =>
     `A payment of ₹${paidOnEditingInvoice.toFixed(2)} is already recorded. The extra discount can be at most the outstanding amount (₹${outstandingOnEditingInvoice.toFixed(2)}), so the total can't go below ₹${paidOnEditingInvoice.toFixed(2)}.`;
-  // Items stay locked once a Developer is assigned. A Project Coordinator doesn't lock them: saving the
+  // Items stay locked once a Developer is assigned. An Admin doesn't lock them: saving the
   // edit removes the coordinator assignment instead (PUT /invoices/:id), to be assigned again
   const itemsLocked = !!editingInvoice?.assigned_developer_id;
 
@@ -839,7 +858,6 @@ export default function Invoices() {
       const latest = await fetchInvoices();
       const newInv = latest.find(i => String(i.id) === String(res.data.invoiceId) || i.invoice_number === res.data.invoiceNumber);
       if (newInv) {
-        setActiveMainTab('invoices');
         setSelectedInvoice(newInv);
         setActiveTab('view');
         // Keep the URL on the new invoice, or the route sync re-opens the proforma on the next refresh
@@ -1039,7 +1057,7 @@ export default function Invoices() {
           headers: { Authorization: `Bearer ${token}` }
         });
         const notes = [
-          res.data?.coordinatorRemoved && 'Please assign the Project Coordinator again.',
+          res.data?.coordinatorRemoved && 'Please assign the Admin again.',
           res.data?.developerRemoved && 'The Developer was removed because the invoice no longer has subscriptions.'
         ].filter(Boolean);
         showModal('Success', notes.length ? `Invoice updated. ${notes.join(' ')}` : 'Invoice updated successfully!');
@@ -1061,7 +1079,7 @@ export default function Invoices() {
         if (newlyCreated) {
           setSelectedInvoice(newlyCreated);
         }
-        navigate(`/invoices/${createdInvoiceId}`);
+        navigate(`${basePath}/${createdInvoiceId}`);
       }
     } catch (err) {
       if (err.response?.data?.existingInvoice) {
@@ -1129,7 +1147,7 @@ export default function Invoices() {
         setInvoices(prev => prev.filter(i => i.id !== row.id));
         if (isOpenInDetail) {
           setSelectedInvoice(null);
-          navigate('/invoices', { replace: true });
+          navigate(basePath, { replace: true });
         }
         fetchInvoices();
       } catch (err) {
@@ -1230,8 +1248,8 @@ export default function Invoices() {
         <div className="d-flex flex-column gap-1">
           {row.has_device > 0 && (
             row.assigned_coordinator_name ?
-              <div className="d-flex flex-column"><span className="fw-bold" style={{ fontSize: '0.8rem' }}>C: {row.assigned_coordinator_name}</span><span className="text-muted" style={{ fontSize: '0.7rem' }}>{row.estimated_completion_date ? 'ETA: ' + new Date(row.estimated_completion_date).toLocaleDateString() : 'No ETA'}</span><span style={{ fontSize: '0.65rem', width: 'fit-content' }} className={'badge rounded-pill ' + (row.coordinator_status === 'completed' ? 'bg-success' : (row.coordinator_status === 'in_progress' ? 'bg-primary' : 'bg-warning text-dark'))}>{row.coordinator_status || 'pending'}</span></div>
-              : <span className="text-muted fst-italic" style={{ fontSize: '0.8rem' }}>C: Unassigned</span>
+              <div className="d-flex flex-column"><span className="fw-bold" style={{ fontSize: '0.8rem' }}>A: {row.assigned_coordinator_name}</span><span className="text-muted" style={{ fontSize: '0.7rem' }}>{row.estimated_completion_date ? 'ETA: ' + new Date(row.estimated_completion_date).toLocaleDateString() : 'No ETA'}</span><span style={{ fontSize: '0.65rem', width: 'fit-content' }} className={'badge rounded-pill ' + (row.coordinator_status === 'completed' ? 'bg-success' : (row.coordinator_status === 'in_progress' ? 'bg-primary' : 'bg-warning text-dark'))}>{row.coordinator_status || 'pending'}</span></div>
+              : <span className="text-muted fst-italic" style={{ fontSize: '0.8rem' }}>A: Unassigned</span>
           )}
           {row.has_subscription > 0 && (
             row.assigned_developer_name ?
@@ -1330,7 +1348,7 @@ export default function Invoices() {
     return { label: 'Pending', color: 'secondary', hex: '#6c757d' };
   };
 
-  // A role the invoice needs is still unassigned: a Project Coordinator for devices, a Developer
+  // A role the invoice needs is still unassigned: an Admin for devices, a Developer
   // for subscriptions; an invoice with neither kind of item counts until anyone is assigned.
   const isAwaitingAssignment = (inv) => {
     const hasDevice = Number(inv.has_device) > 0;
@@ -1481,26 +1499,6 @@ export default function Invoices() {
                 ? (editInvoiceId ? (isProforma ? 'Update Proforma' : 'Update Invoice') : (isProforma ? 'Create Proforma Invoice' : 'Create Invoice'))
                 : (isProforma ? 'Proforma Invoices' : 'Invoices')}
             </h2>
-            {activeTab === 'view' && !selectedInvoice && !proformaOnly && (
-              <div className="bg-light p-1 rounded-pill border d-inline-flex">
-                <button
-                  type="button"
-                  className={`btn btn-xs rounded-pill px-3 py-1 fw-semibold ${activeMainTab === 'invoices' ? 'btn-primary text-white shadow-sm' : 'btn-light text-muted'}`}
-                  style={{ fontSize: '0.82rem' }}
-                  onClick={() => { setActiveMainTab('invoices'); setActiveStatusTab('All Invoices'); }}
-                >
-                  Invoices
-                </button>
-                <button
-                  type="button"
-                  className={`btn btn-xs rounded-pill px-3 py-1 fw-semibold ${activeMainTab === 'proforma' ? 'btn-primary text-white shadow-sm' : 'btn-light text-muted'}`}
-                  style={{ fontSize: '0.82rem' }}
-                  onClick={() => { setActiveMainTab('proforma'); setActiveStatusTab('All'); }}
-                >
-                  Proforma Invoices
-                </button>
-              </div>
-            )}
           </div>
           {activeTab === 'create' && (
             <p className="text-muted mb-0 small">
@@ -1516,7 +1514,7 @@ export default function Invoices() {
             onClick={() => guardInvoiceForm(() => {
               setActiveTab('view');
               setSelectedInvoice(null);
-              navigate('/invoices');
+              navigate(basePath);
             })}
           >
             <FileText size={16} className="me-2" /> {isProforma ? 'View Proformas' : 'View Invoices'}
@@ -1535,7 +1533,7 @@ export default function Invoices() {
                 setEditingItemIndex(null);
                 setCustomTerms(null);
                 setInvoiceData(prev => ({ ...prev, documentType: isProforma ? 'proforma' : 'invoice' }));
-                navigate('/invoices');
+                navigate(basePath);
               })}
             >
               <Plus size={16} className="me-2" /> {editInvoiceId && activeTab === 'create' ? (isProforma ? 'Update Proforma' : 'Update Invoice') : (isProforma ? 'Create Proforma' : 'Create Invoice')}
@@ -1712,7 +1710,7 @@ export default function Invoices() {
                     style={{ cursor: 'pointer', transition: 'all 0.2s ease-in-out' }}
                     onClick={() => {
                       setSelectedInvoice(inv);
-                      navigate(`/invoices/${inv.id}`);
+                      navigate(`${basePath}/${inv.id}`);
                     }}
                   >
                     <div className="card-body p-3 d-flex align-items-center justify-content-between">
@@ -1746,9 +1744,9 @@ export default function Invoices() {
                             {(inv.assigned_coordinator_id || inv.assigned_developer_id) ? (
                               <>
                                 {inv.assigned_coordinator_id && (
-                                  <div className="text-muted mb-1 d-flex align-items-center" style={{ fontSize: '0.85rem' }} title={`Project Coordinator: ${inv.assigned_coordinator_name || ''}`}>
+                                  <div className="text-muted mb-1 d-flex align-items-center" style={{ fontSize: '0.85rem' }} title={`Admin: ${inv.assigned_coordinator_name || ''}`}>
                                     <User size={12} className="me-1 flex-shrink-0" />
-                                    <span className="text-truncate"><span className="text-secondary">Coordinator:</span> <span className="text-dark">{inv.assigned_coordinator_name}</span></span>
+                                    <span className="text-truncate"><span className="text-secondary">Admin:</span> <span className="text-dark">{inv.assigned_coordinator_name}</span></span>
                                   </div>
                                 )}
                                 {inv.assigned_developer_id && (
@@ -1819,19 +1817,14 @@ export default function Invoices() {
             onOpenInvoice: (invId) => {
               const found = invoices.find(i => String(i.id) === String(invId) || i.invoice_number === invId);
               if (found) {
-                if (found.document_type === 'proforma') {
-                  setActiveMainTab('proforma');
-                } else {
-                  setActiveMainTab('invoices');
-                }
                 setSelectedInvoice(found);
-                navigate(`/invoices/${found.id}`);
+                navigate(`${listPath(found.document_type === 'proforma')}/${found.id}`);
               }
             }
           }}
           onBack={() => {
             setSelectedInvoice(null);
-            navigate('/invoices');
+            navigate(basePath);
           }}
           onRefresh={async () => {
             const latestInvoices = await fetchInvoices();
