@@ -156,6 +156,40 @@ router.get('/users', verifyToken, requirePermission(['users.view', 'users.invite
     }
 });
 
+// ─── SALES STAFF (Super Admin): customers added and documents made by each one ───
+router.get('/users/sales-summary', verifyToken, async (req, res) => {
+    if (req.user.role !== 'Super Admin') {
+        return res.status(403).json({ message: 'Only a Super Admin can open the sales staff list' });
+    }
+    try {
+        const [rows] = await pool.query(`
+            SELECT u.id, u.name, u.email, u.role, u.is_active,
+                   COALESCE(d.proformas, 0) as proformas,
+                   COALESCE(d.invoices, 0) as invoices,
+                   COALESCE(d.invoice_value, 0) as invoice_value,
+                   d.last_invoice_at,
+                   (SELECT COUNT(*) FROM portal_activity_logs l WHERE l.user_id = u.id AND l.action = 'customer_create') as customers
+            FROM portal_users u
+            LEFT JOIN (
+                SELECT created_by,
+                       SUM(document_type = 'proforma') as proformas,
+                       SUM(document_type <> 'proforma') as invoices,
+                       SUM(CASE WHEN document_type <> 'proforma' THEN total_amount ELSE 0 END) as invoice_value,
+                       MAX(CASE WHEN document_type <> 'proforma' THEN created_at END) as last_invoice_at
+                FROM (SELECT created_by, COALESCE(document_type, 'invoice') as document_type, total_amount, created_at
+                      FROM portal_invoices WHERE status NOT IN ('cancelled', 'declined', 'rejected')) docs
+                GROUP BY created_by
+            ) d ON d.created_by = u.id
+            WHERE u.role IN ('Sales Admin', 'Sales Executive')
+            ORDER BY u.name`);
+        const staff = rows.map(r => ({ ...r, proformas: Number(r.proformas), invoices: Number(r.invoices), invoice_value: Number(r.invoice_value) }));
+        res.json(await withMobileNumbers(staff));
+    } catch (err) {
+        console.error("Fetch sales staff error:", err.message);
+        res.status(500).json({ message: 'Failed to load the sales staff' });
+    }
+});
+
 // ─── GET ASSIGNABLE USERS ────────────────────────────────────────────────────
 // Lightweight list of active staff for coordinator/developer/technician pickers.
 // Any logged-in user may read it; full staff management stays behind users.view.

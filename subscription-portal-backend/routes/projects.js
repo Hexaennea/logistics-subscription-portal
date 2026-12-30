@@ -144,6 +144,7 @@ router.get('/', verifyToken, async (req, res) => {
                    pi.status as invoice_status,
                    t.name as technician_name,
                    co.name as coordinator_name,
+                   co.id as current_coordinator_id,
                    td.\`Truck Number\` as truck_number,
                    (SELECT GROUP_CONCAT(DISTINCT pf.device_name ORDER BY pf.device_name SEPARATOR ', ') FROM project_devices_to_fit pf WHERE pf.project_id = p.id) as device_names,
                    ${SERVICE_PROJECT_SQL} as is_service_project,

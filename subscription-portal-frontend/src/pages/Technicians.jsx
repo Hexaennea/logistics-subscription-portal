@@ -8,15 +8,8 @@ import SkeletonLoader from '../components/SkeletonLoader';
 import AddTechnicianModal from '../components/AddTechnicianModal';
 import Availability from '../components/Availability';
 import { showToast } from '../utils/alerts';
-import { isOnline } from '../utils/technicians';
+import { TICKET_COUNTS as COUNTS, countTickets, isOnline, openTickets as workload } from '../utils/technicians';
 
-const COUNTS = [
-  { key: 'waiting', label: 'New', match: s => s === 'Assigned' },
-  { key: 'open', label: 'Open', match: s => ['Accepted', 'In Progress', 'Changes Requested'].includes(s) },
-  { key: 'review', label: 'In review', match: s => s === 'Waiting Approval' },
-  { key: 'closed', label: 'Closed', match: s => ['Approved', 'Completed'].includes(s) }
-];
-const workload = (t) => t.waiting + t.open;
 const SORTS = {
   name: { label: 'Name A–Z', compare: (a, b) => a.name.localeCompare(b.name) },
   busiest: { label: 'Most open tickets', compare: (a, b) => workload(b) - workload(a) },
@@ -45,7 +38,7 @@ export default function Technicians() {
       ]);
       setTechnicians((users.data || []).filter(u => u.role === 'Technician').map(u => {
         const jobs = (projects.data || []).filter(p => String(p.technician_id) === String(u.id));
-        return { ...u, ...Object.fromEntries(COUNTS.map(({ key, match }) => [key, jobs.filter(j => match(j.status)).length])) };
+        return { ...u, ...countTickets(jobs) };
       }));
       setError('');
     } catch (err) {
