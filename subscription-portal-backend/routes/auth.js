@@ -11,8 +11,10 @@ const VALID_PORTAL_ROLES = ['Super Admin', 'Sales Admin', 'Sales Executive', 'Su
 const TECHNICIAN_ROLE = 'Technician';
 const { logActivity } = require('../config/helpers');
 const { withMobileNumbers, readMobileNumber, saveMobileNumber } = require('../services/staffPhone');
+const { withPhotos } = require('../services/staffPhoto');
 
 const router = express.Router();
+router.use(require('./staffPhotos')); // /me/profile, /me/photo and /users/:id/photo
 
 // ─── LOGIN ───────────────────────────────────────────────────────────────────
 router.post('/login', async (req, res) => {
@@ -149,7 +151,7 @@ router.get('/users', verifyToken, requirePermission(['users.view', 'users.invite
                 "SELECT id, email, name, role, is_active, is_online, created_at FROM `portal_users` WHERE role = ? ORDER BY created_at DESC",
                 [TECHNICIAN_ROLE]
             );
-        res.json(await withMobileNumbers(rows.map(u => ({ ...u, role: roleName(u.role) }))));
+        res.json(await withPhotos(await withMobileNumbers(rows.map(u => ({ ...u, role: roleName(u.role) })))));
     } catch (err) {
         console.error("Fetch users error:", err.message);
         res.status(500).json({ message: 'Internal server error fetching users' });
@@ -198,7 +200,7 @@ router.get('/users/assignable', verifyToken, async (req, res) => {
         const [rows] = await pool.query(
             "SELECT id, email, name, role, is_active, is_online FROM `portal_users` WHERE is_active = 1 ORDER BY name ASC"
         );
-        res.json(rows.map(u => ({ ...u, role: roleName(u.role) })));
+        res.json(await withPhotos(rows.map(u => ({ ...u, role: roleName(u.role) }))));
     } catch (err) {
         console.error("Fetch assignable users error:", err.message);
         res.status(500).json({ message: 'Internal server error fetching users' });

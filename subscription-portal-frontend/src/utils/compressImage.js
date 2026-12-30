@@ -11,13 +11,13 @@ const loadImage = (file) => new Promise((resolve, reject) => {
   img.src = url;
 });
 
-export async function compressImage(file) {
+export async function compressImage(file, { maxDimension = MAX_DIMENSION } = {}) {
   if (!file || !file.type || !file.type.startsWith('image/') || file.type === 'image/gif') return file;
 
   try {
     // Browsers apply the photo's EXIF rotation when decoding, so portrait shots stay upright
     const img = await loadImage(file);
-    const scale = Math.min(1, MAX_DIMENSION / Math.max(img.naturalWidth, img.naturalHeight));
+    const scale = Math.min(1, maxDimension / Math.max(img.naturalWidth, img.naturalHeight));
     const width = Math.round(img.naturalWidth * scale);
     const height = Math.round(img.naturalHeight * scale);
 

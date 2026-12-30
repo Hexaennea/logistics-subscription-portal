@@ -40,10 +40,32 @@ body:has(.tech-shell) .swal2-popup:not(.swal2-toast) { max-width: 416px; }
 
 /* The Technician Board: the same column inside the portal page */
 .tech-board { max-width: 448px; margin: 1.25rem auto 2rem; padding: 1.1rem 1rem; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-secondary); color: var(--text-primary); } .tech-board .tech-heading { font-size: 1rem !important; }
-.tech-people { padding: 1.25rem 0 2rem; } .tech-people > .position-relative { max-width: 420px; }
-.tech-people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 0.75rem; } .tech-people-grid .tech-card { display: flex; flex-direction: column; margin: 0; } .tech-people-grid .tech-job-open { margin-top: auto; }
-.tech-person { display: flex; align-items: flex-start; gap: 0.75rem; } .tech-person :is(h2, h3) { margin: 0; font-size: 1rem !important; font-weight: 600; } .tech-person small { color: var(--text-tertiary); } .tech-person .tech-avatar { width: 44px; height: 44px; font-size: 1.1rem; } .tech-person .tech-status { flex-shrink: 0; }
-.tech-stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin: 0.9rem 0 0; } .tech-stages > div { display: flex; flex-direction: column; padding: 0.45rem 0.25rem; border-radius: 8px; background: var(--bg-tertiary); text-align: center; } .tech-stages dd { margin: 0; font-size: 1.05rem; font-weight: 700; } .tech-stages dt { font-size: 0.72rem; font-weight: 400; color: var(--text-tertiary); } .tech-stages .none dd { font-weight: 400; color: var(--text-tertiary); }
+.tech-people { padding: 1.25rem 0 2rem; } 
+/* Heading and the four totals */
+.main-content .tb-title { margin: 0 0 0.15rem; font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; }
+.tb-totals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; margin: 0 0 0.75rem; }
+.tb-totals > div { --tone: 37, 99, 235; display: flex; align-items: center; gap: 0.6rem; min-width: 0; padding: 0.5rem 0.85rem; border: 1px solid rgba(var(--tone), 0.18); border-radius: 12px; background: rgba(var(--tone), 0.1); }
+.tb-totals [data-total='online'] { --tone: 5, 150, 105; } .tb-totals [data-total='open'] { --tone: 234, 88, 12; } .tb-totals [data-total='done'] { --tone: 109, 40, 217; }
+.tb-totals > div > span { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; background: rgba(var(--tone), 0.15); color: rgb(var(--tone)); } .tb-totals svg { width: 17px; height: 17px; }
+.tb-totals dd { margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.2; } .tb-totals dt { overflow: hidden; font-size: 0.85rem; font-weight: 500; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; color: var(--text-secondary); }
+/* Search, availability and sort */
+.tb-tools { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1rem; padding: 0.5rem; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-secondary); }
+.tb-search { position: relative; flex: 1 1 0; min-width: 0; max-width: 600px; } .tb-search .form-control { height: 36px; padding-left: 42px; border-radius: 10px; text-overflow: ellipsis; }
+.tb-filters { display: flex; gap: 0.4rem; margin-left: auto; } .tb-filters button { height: 36px; padding: 0 0.85rem; border: 1px solid var(--border-color); border-radius: 999px; background: none; font-size: 0.875rem; font-weight: 600; white-space: nowrap; color: var(--text-primary); } .tb-filters button:hover { background: var(--bg-tertiary); } .tb-filters button.active { border-color: #2563eb; background: #2563eb; color: #fff; }
+.tb-filters button:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.tb-tools .form-select { width: auto; height: 36px; padding-block: 0; border-radius: 10px; font-size: 0.875rem; font-weight: 500; }
+.tb-link { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 600; color: #2563eb; } .tech-job:hover .tb-link { text-decoration: underline; } [data-theme='dark'] .tb-link { color: #60a5fa; }
+@media (max-width: 1199.98px) { .tb-totals { gap: 0.5rem; } .tb-totals > div { gap: 0.4rem; padding: 0.45rem 0.5rem; } .tb-totals > div > span { width: 26px; height: 26px; } .tb-totals svg { width: 14px; height: 14px; } .tb-totals dd { font-size: 1.1rem; } .tb-totals dt { font-size: 0.76rem; } }
+@media (max-width: 767.98px) {
+  .main-content .tb-title { font-size: 1.35rem; }
+  .tb-totals { grid-template-columns: 1fr 1fr; }
+  .tb-tools { flex-wrap: wrap; gap: 0.5rem; } .tb-search .form-control { height: 40px; font-size: 1rem; } .tb-filters { order: 1; width: 100%; margin: 0; } .tb-filters button { flex: 1; height: 40px; padding: 0 0.4rem; font-size: 0.82rem; } .tb-tools .form-select { width: 128px; height: 40px; font-size: 1rem; }
+}
+.tech-people-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: 1rem; } .tech-people-grid .tech-card { display: flex; flex-direction: column; margin: 0; } .tech-people-grid .tech-job-open { margin-top: auto; }
+.tech-person { display: flex; align-items: flex-start; gap: 0.75rem; } .tech-person :is(h2, h3) { margin: 0 0 0.15rem; font-size: 1.05rem !important; font-weight: 700; letter-spacing: 0; } .tech-person small { display: flex; align-items: center; gap: 0.35rem; margin-top: 2px; color: var(--text-tertiary); } .tech-person small svg { flex-shrink: 0; } .tech-person .tech-avatar { width: 50px; height: 50px; font-size: 1.3rem; background: var(--primary); color: #fff; } .tech-person .tech-status { flex-shrink: 0; }
+.tech-stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin: 0.9rem 0 0; } .tech-stages > div { display: flex; flex-direction: column; padding: 0.55rem 0.25rem; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-tertiary); text-align: center; } .tech-stages dd { margin: 0; font-size: 1.2rem; font-weight: 700; line-height: 1.3; color: var(--stage, var(--text-primary)); } .tech-stages dt { font-size: 0.78rem; font-weight: 500; color: var(--stage-label, var(--text-secondary)); }
+.tech-stages [data-stage='new'] { --stage: #2563eb; --stage-label: #2563eb; } .tech-stages [data-stage='progress'] { --stage: #ea580c; --stage-label: #9a3412; } .tech-stages [data-stage='rework'] { --stage: #dc2626; } .tech-stages [data-stage='review'] { --stage: #6d28d9; } .tech-stages [data-stage='done'] { --stage: #047857; --stage-label: #047857; background: rgba(5, 150, 105, 0.08); }
+[data-theme='dark'] .tech-stages [data-stage='new'] { --stage: #60a5fa; --stage-label: #60a5fa; } [data-theme='dark'] .tech-stages [data-stage='progress'] { --stage: #fb923c; --stage-label: #fb923c; } [data-theme='dark'] .tech-stages [data-stage='rework'] { --stage: #f87171; } [data-theme='dark'] .tech-stages [data-stage='review'] { --stage: #a78bfa; } [data-theme='dark'] .tech-stages [data-stage='done'] { --stage: #34d399; --stage-label: #34d399; } [data-theme='dark'] .tb-totals [data-total='all'] { --tone: 96, 165, 250; } [data-theme='dark'] .tb-totals [data-total='online'] { --tone: 52, 211, 153; } [data-theme='dark'] .tb-totals [data-total='open'] { --tone: 251, 146, 60; } [data-theme='dark'] .tb-totals [data-total='done'] { --tone: 167, 139, 250; }
 
 /* Cards and lists */
 .tech-card { display: block; width: 100%; margin-bottom: 0.75rem; overflow: hidden; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; box-shadow: var(--card-shadow); color: var(--text-primary); text-decoration: none; }
@@ -79,7 +101,7 @@ body:has(.tech-shell) .swal2-popup:not(.swal2-toast) { max-width: 416px; }
 .tech-segment button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; height: 38px; border: 0; border-radius: 8px; background: none; font-size: 0.85rem; color: var(--text-tertiary); }
 .tech-segment button.active { background: var(--bg-secondary); font-weight: 600; color: var(--primary); box-shadow: var(--card-shadow); }
 .tech-setting { display: flex; align-items: center; gap: 0.75rem; padding: 1rem; font-size: 0.9rem; font-weight: 500; }
-.tech-avatar { display: grid; place-items: center; flex-shrink: 0; width: 56px; height: 56px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 1.4rem; font-weight: 600; }
+.tech-avatar { display: grid; place-items: center; flex-shrink: 0; overflow: hidden; width: 56px; height: 56px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 1.4rem; font-weight: 600; }
 
 /* Available jobs */
 .tech-new { margin-bottom: 1.25rem; border: 1px solid var(--border-color); border-radius: 16px; background: var(--bg-secondary); }
@@ -94,6 +116,19 @@ body:has(.tech-shell) .swal2-popup:not(.swal2-toast) { max-width: 416px; }
 .tech-new-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.75rem; padding: 0; border: 0; background: none; color: var(--text-primary); text-align: left; }
 .tech-age { display: grid; place-items: center; flex-shrink: 0; width: 46px; height: 46px; border: 3px solid; border-radius: 50%; font-size: 0.75rem; font-weight: 700; }
 .tech-age.fresh { color: #059669; } .tech-age.waiting { color: #d97706; } .tech-age.late { color: #dc2626; }
+
+.tech-avatar img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+
+/* Settings: the technician's profile */
+.ts-profile { padding: 1rem; } .ts-head { display: flex; align-items: center; gap: 1rem; }
+.ts-photo { position: relative; flex-shrink: 0; } .ts-photo .tech-avatar { width: 92px; height: 92px; border: 3px solid var(--bg-secondary); box-shadow: 0 0 0 1px var(--border-color); font-size: 2.1rem; }
+.ts-photo button { position: absolute; right: -4px; bottom: 0; display: grid; place-items: center; width: 34px; height: 34px; border: 2px solid var(--bg-secondary); border-radius: 50%; background: var(--bg-tertiary); color: var(--text-primary); } .ts-photo button:disabled { opacity: 0.5; }
+.ts-who { flex: 1; min-width: 0; } .ts-who .tech-status { float: right; margin: 0 0 0.35rem 0.5rem; } .ts-who h2 { clear: right; margin: 0 0 0.2rem; font-size: 1.25rem !important; font-weight: 700; overflow-wrap: anywhere; } .ts-who p { display: flex; align-items: center; gap: 0.4rem; margin: 0; font-size: 0.9rem; color: var(--text-secondary); }
+.ts-note { --tone: 5, 150, 105; display: flex; align-items: center; gap: 0.6rem; margin-top: 0.9rem; padding: 0.6rem 0.75rem; border-radius: 8px; background: rgba(var(--tone), 0.1); font-size: 0.82rem; font-weight: 500; color: var(--text-primary); } .ts-note.is-error { --tone: 220, 38, 38; } .ts-note svg { flex-shrink: 0; color: rgb(var(--tone)); }
+.ts-profile h3 { margin: 1rem 0 0.6rem; font-size: 0.95rem !important; font-weight: 700; } .ts-buttons { min-height: 46px; } @media (min-width: 350px) { .ts-buttons > .d-flex { flex-wrap: nowrap !important; } } .ts-buttons label { gap: 0.4rem !important; min-height: 46px !important; padding: 0.4rem; font-size: 0.8rem; border-radius: 10px; font-weight: 600; white-space: nowrap; }
+.ts-remove { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 40px; margin-top: 0.35rem; padding: 0; border: 0; background: none; font-size: 0.9rem; font-weight: 500; color: var(--danger, #dc2626); } .ts-remove span { text-decoration: underline; text-underline-offset: 3px; }
+.ts-profile .tech-rows { margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px solid var(--border-color); font-size: 0.9rem; } .ts-profile .tech-rows > div { min-height: 38px; } .ts-profile .tech-rows dt { display: flex; align-items: center; gap: 0.75rem; }
+.tech-setting > span { flex: 1; text-align: left; } .tech-setting.form-switch { min-height: 0; padding-left: 1rem; cursor: pointer; } .tech-setting.form-switch .form-check-input { flex-shrink: 0; float: none; width: 46px !important; height: 25px !important; min-height: 0; margin: 0; border-radius: 2em; cursor: pointer; } .tech-setting.form-switch .form-check-input:checked { border-color: var(--primary); background-color: var(--primary); } .tech-setting > svg:last-child { color: var(--text-secondary); }
 
 /* One job, full screen */
 .tech-job-backdrop { position: fixed; inset: 0; z-index: 1045; background: var(--bg-primary); color: var(--text-primary); }

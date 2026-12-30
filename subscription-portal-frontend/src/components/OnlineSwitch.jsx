@@ -22,6 +22,11 @@ export default function OnlineSwitch() {
     return () => { active = false; document.removeEventListener('visibilitychange', onVisible); };
   }, []);
 
+  // Other places that show the status (Settings) follow the switch
+  useEffect(() => {
+    if (online !== null) window.dispatchEvent(new CustomEvent('technician-online', { detail: online }));
+  }, [online]);
+
   useEffect(() => {
     if (!note) return undefined;
     const timer = setTimeout(() => setNote(null), note.type === 'error' ? 4000 : 2500);
