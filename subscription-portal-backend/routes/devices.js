@@ -5,6 +5,7 @@ const { verifyToken, requirePermission, userHasPermission } = require('../middle
 const { logActivity, recordInventoryHistory } = require('../config/helpers');
 const { bucket } = require('../services/gcs');
 const { saveFlowStepProgress } = require('../services/deviceFlows');
+const { newJobsAlert, saveAlert, sendAlerts } = require('../services/jobAlerts');
 const { toISTDateTime, parseIST, fromDbDate, calculateExpiry } = require('../utils/istDateTime');
 const multer = require('multer');
 const upload = multer({ storage: multer.memoryStorage() });
@@ -1709,6 +1710,7 @@ router.post('/bulk-assign', verifyToken, requirePermission('devices.create'), as
         }
 
         // 2. Create one project per truck (a technician installs truck by truck)
+        const alerts = [];
         if (project) {
             const { assignment_id, technician_id, coordinator_id, priority, eta, remarks } = project;
             const finalCoordinatorId = coordinator_id || req.user.id;
@@ -1721,8 +1723,11 @@ router.post('/bulk-assign', verifyToken, requirePermission('devices.create'), as
                 }
             }
 
+            const jobs = [];
             for (const [truckId, deviceNames] of truckDeviceNames) {
                 const projectId = uuidv4();
+                const [[truck]] = await conn.query('SELECT `Truck Number` AS number FROM truck_details WHERE id = ?', [truckId || null]);
+                jobs.push({ id: projectId, name: truck?.number || assignment_id || '' });
                 await conn.query(`
                     INSERT INTO installation_projects
                     (id, assignment_id, portal_invoice_id, customer_id, truck_id, technician_id, coordinator_id, priority, eta, remarks, status)
@@ -1767,9 +1772,12 @@ router.post('/bulk-assign', verifyToken, requirePermission('devices.create'), as
                     [uuidv4(), projectId, 'Assigned', req.user.id, 'Project created and assigned to technician']
                 );
             }
+            if (jobs.length > 0) alerts.push(newJobsAlert(technician_id, jobs));
+            for (const alert of alerts) await saveAlert(conn, alert);
         }
 
         await conn.commit();
+        await sendAlerts(alerts);
 
         for (const log of logsToRun) {
             await logActivity(req.user.id, req.user.email, log.action, log.data, req.ip);

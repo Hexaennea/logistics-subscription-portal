@@ -10,6 +10,7 @@ const jobChecklist = require('../services/jobChecklist');
 const liveGps = require('../services/liveGps');
 const { withMobileNumbers } = require('../services/staffPhone');
 const { customersToSetUp, remindToCreateLogin } = require('../services/appLogins');
+const { jobAlert, newJobAlert, jobMovedAlert, saveAlert, sendAlerts } = require('../services/jobAlerts');
 const multer = require('multer');
 
 const { getPendingAssignments } = require('./invoices');
@@ -87,6 +88,8 @@ async function findJob(conn, id, lock = false) {
     );
     return job;
 }
+
+const jobName = (job) => job.ticket_number || job.truck_number || '';
 
 const isAssignedTo = (user, job) => Boolean(job.technician_id) && String(job.technician_id) === String(user.id);
 // Coordinators manage the jobs they currently coordinate; the other roles that see projects manage every job
@@ -724,7 +727,11 @@ router.post('/', verifyToken, async (req, res) => {
         // Add history
         await addHistory(conn, projectId, 'Assigned', req.user.id, 'Project created and assigned to technician');
 
+        const alert = newJobAlert(technician_id, projectId, jobName(await findJob(conn, projectId)));
+        await saveAlert(conn, alert);
+
         await conn.commit();
+        await sendAlerts([alert]);
         await logActivity(req.user.id, req.user.email, 'project_created', { projectId, customer_id, technician_id, coordinator_id, assignment_id: assignment_id || null }, req.ip);
         res.status(201).json({ message: 'Project created successfully', projectId });
     } catch (err) {
@@ -759,7 +766,11 @@ router.put('/:id', verifyToken, jobAccess({ manage: true }), async (req, res) =>
             const [[tech]] = await pool.query('SELECT name FROM portal_users WHERE id = ?', [technician_id]);
             await addHistory(pool, id, 'Assigned', req.user.id, `Reassigned to ${tech?.name || 'technician'}`);
         }
-        if (changesTechnician) await notifyUsers(pool, [technician_id], 'New Job', `You have been assigned the job ${job.ticket_number || job.truck_number || ''}.`);
+        if (changesTechnician) {
+            const alerts = [newJobAlert(technician_id, id, jobName(job)), jobMovedAlert(job.technician_id, jobName(job))];
+            for (const alert of alerts) await saveAlert(pool, alert);
+            await sendAlerts(alerts);
+        }
         await logActivity(req.user.id, req.user.email, 'project_updated', { projectId: id, technician_id, coordinator_id, priority }, req.ip);
         res.json({ message: 'Project details updated' });
     } catch (err) {
@@ -798,9 +809,10 @@ router.put('/:id/reassign-technician', verifyToken, jobAccess({ manage: true }),
 
         await conn.query("UPDATE installation_projects SET technician_id = ?, status = 'Assigned' WHERE id = ?", [technician_id, id]);
         await addHistory(conn, id, 'Assigned', req.user.id, `Reassigned to ${tech.name}${remarks ? `: ${remarks}` : ''}`);
-        await notifyUsers(conn, [technician_id], 'New Job', `You have been assigned the job ${project.ticket_number || project.truck_number || ''}.`);
-        if (project.technician_id) await notifyUsers(conn, [project.technician_id], 'Job Given to Another Technician', `The job ${project.ticket_number || project.truck_number || ''} is no longer yours.`);
+        const alerts = [newJobAlert(technician_id, id, jobName(project)), jobMovedAlert(project.technician_id, jobName(project))];
+        for (const alert of alerts) await saveAlert(conn, alert);
         await conn.commit();
+        await sendAlerts(alerts);
 
         await logActivity(req.user.id, req.user.email, 'project_technician_reassigned', { projectId: id, from: project.technician_id, to: technician_id, remarks: remarks || null }, req.ip);
         res.json({ message: `Project reassigned to ${tech.name}` });
@@ -970,10 +982,13 @@ router.put('/:id/status', verifyToken, async (req, res) => {
         if (status === 'Waiting Approval') await notifyUsers(conn, await reviewerIds(conn, job.current_coordinator_id), 'Job Submitted for Review', `${req.user.name} submitted the job ${name}.`);
         if (status === 'Approved') await notifyUsers(conn, [job.technician_id], 'Job Approved', `Your job ${name} was approved.`);
         if (status === 'Approved') await remindToCreateLogin(conn, id);
-        if (status === 'Changes Requested') await notifyUsers(conn, [job.technician_id], 'Job Sent Back', `Your job ${name} was sent back: ${reason}`);
-        if (status === 'Cancelled') await notifyUsers(conn, [job.technician_id], 'Job Cancelled', `The job ${name} was cancelled: ${reason}`);
+        const alerts = [];
+        if (status === 'Changes Requested') alerts.push(jobAlert(job.technician_id, id, 'Job Sent Back', `Your job ${name} was sent back: ${reason}`));
+        if (status === 'Cancelled') alerts.push(jobAlert(job.technician_id, id, 'Job Cancelled', `The job ${name} was cancelled: ${reason}`));
+        for (const alert of alerts) await saveAlert(conn, alert);
 
         await conn.commit();
+        await sendAlerts(alerts);
         await logActivity(req.user.id, req.user.email, 'project_status_changed', { projectId: id, newStatus: status, remarks }, req.ip);
         res.json({ message: `Status updated to ${status}`, note });
     } catch (err) {

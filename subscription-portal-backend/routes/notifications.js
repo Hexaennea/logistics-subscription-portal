@@ -1,6 +1,7 @@
 const express = require('express');
 const pool = require('../config/db');
 const { verifyToken, requirePermission, getRolePermissions } = require('../middleware/auth');
+const { isPushDevice, publicKey, saveDevice, removeDevice } = require('../services/pushDevices');
 
 const router = express.Router();
 
@@ -47,6 +48,38 @@ router.get('/', verifyToken, requirePermission('notifications.view'), async (req
     } catch (err) {
         console.error("Fetch notifications error:", err.message);
         res.status(500).json({ message: 'Internal server error' });
+    }
+});
+
+// ─── NOTIFICATIONS ON THE USER'S PHONE ───────────────────────────────────────
+// The key to turn them on with; null when the server isn't set up for them
+router.get('/push/key', verifyToken, requirePermission('notifications.view'), async (req, res) => {
+    try {
+        res.json({ key: await publicKey() });
+    } catch (err) {
+        console.error("Push key error:", err.message);
+        res.status(500).json({ message: 'Failed to check phone notifications' });
+    }
+});
+
+router.post('/push/devices', verifyToken, requirePermission('notifications.view'), async (req, res) => {
+    try {
+        if (!isPushDevice(req.body)) return res.status(400).json({ message: 'This phone cannot get notifications' });
+        await saveDevice(req.user.id, req.body);
+        res.status(201).json({ message: 'Phone notifications are on' });
+    } catch (err) {
+        console.error("Save push device error:", err.message);
+        res.status(500).json({ message: 'Failed to turn on phone notifications' });
+    }
+});
+
+router.post('/push/devices/remove', verifyToken, requirePermission('notifications.view'), async (req, res) => {
+    try {
+        await removeDevice(req.user.id, String(req.body?.endpoint || ''));
+        res.json({ message: 'Phone notifications are off' });
+    } catch (err) {
+        console.error("Remove push device error:", err.message);
+        res.status(500).json({ message: 'Failed to turn off phone notifications' });
     }
 });
 

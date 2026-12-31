@@ -103,6 +103,19 @@ body:has(.tech-shell) .swal2-popup:not(.swal2-toast) { max-width: 416px; }
 .tech-setting { display: flex; align-items: center; gap: 0.75rem; padding: 1rem; font-size: 0.9rem; font-weight: 500; }
 .tech-avatar { display: grid; place-items: center; flex-shrink: 0; overflow: hidden; width: 56px; height: 56px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 1.4rem; font-weight: 600; }
 
+.tech-setting small { display: block; margin-top: 2px; font-size: 0.75rem; font-weight: 400; line-height: 1.35; color: var(--text-tertiary); }
+
+/* New job card, under the top bar and above an open job */
+.job-alert-area { position: fixed; top: calc(var(--navbar-height) + 10px); left: 50%; z-index: 1080; width: 100%; max-width: 448px; padding: 0 1rem; transform: translateX(-50%); pointer-events: none; }
+.job-alert { display: flex; align-items: center; overflow: hidden; border: 1px solid var(--primary); border-radius: 14px; background: var(--bg-secondary); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25); pointer-events: auto; animation: navbar-note-in 0.18s ease-out; }
+.job-alert button { border: 0; background: none; color: var(--text-primary); }
+.job-alert-open { display: flex; flex: 1; align-items: center; gap: 0.75rem; min-width: 0; padding: 0.75rem 0 0.75rem 0.75rem; text-align: left; }
+.job-alert-open .tech-min { flex: 1; } .job-alert-open svg { flex-shrink: 0; }
+.job-alert .tech-round { flex-shrink: 0; background: var(--primary); color: #fff; }
+.job-alert strong { display: block; font-size: 0.9rem; } .job-alert small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 0.8rem; line-height: 1.35; overflow-wrap: anywhere; color: var(--text-secondary); }
+.job-alert-close { display: grid; flex-shrink: 0; place-items: center; width: 44px; height: 44px; }
+@media (prefers-reduced-motion: reduce) { .job-alert { animation: none; } }
+
 /* Available jobs */
 .tech-new { margin-bottom: 1.25rem; border: 1px solid var(--border-color); border-radius: 16px; background: var(--bg-secondary); }
 .tech-new.has-jobs { padding-bottom: 0.25rem; border-color: rgba(234, 88, 12, 0.25); background: rgba(234, 88, 12, 0.06); }

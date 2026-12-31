@@ -8,6 +8,7 @@ const multer = require('multer');
 const { bucket } = require('../services/gcs');
 const { syncEntitlementsFromInvoice } = require('./entitlements');
 const { loadKits } = require('./kits');
+const { jobAlert, saveAlert, sendAlerts } = require('../services/jobAlerts');
 const { logActivity, resolveGstRates, getInvoiceSubscriptionPlans, isAssignedDeveloper } = require('../config/helpers');
 
 const router = express.Router();
@@ -2103,12 +2104,11 @@ router.post('/:id/service-project', verifyToken, async (req, res) => {
 
         await conn.query("UPDATE `portal_invoices` SET coordinator_status = 'in_progress' WHERE id = ?", [id]);
 
-        await conn.query(
-            "INSERT INTO `portal_notifications` (id, title, message, type, user_id) VALUES (?, ?, ?, ?, ?)",
-            [uuidv4(), 'New Service Job', `You have been assigned the service work for ${invoice.invoice_number}.`, 'assignment', technician.id]
-        );
+        const alert = jobAlert(technician.id, projectId, 'New Service Job', `You have been assigned the service work for ${invoice.invoice_number}.`);
+        await saveAlert(conn, alert);
 
         await conn.commit();
+        await sendAlerts([alert]);
         await logActivity(req.user.id, req.user.email, 'service_project_created', {
             invoiceId: id, invoiceNumber: invoice.invoice_number, projectId, technicianId: technician.id
         }, req.ip);

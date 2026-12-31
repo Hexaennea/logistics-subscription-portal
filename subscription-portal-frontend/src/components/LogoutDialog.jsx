@@ -2,6 +2,7 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../App';
 import { API_URL } from '../config';
+import { forgetPhone } from '../utils/phoneNotifications';
 
 // "Are you sure?" before signing out; opened from the sidebar and the profile menu
 export default function LogoutDialog({ onClose }) {
@@ -9,6 +10,7 @@ export default function LogoutDialog({ onClose }) {
   const navigate = useNavigate();
 
   const executeLogout = async () => {
+    await forgetPhone().catch(err => console.warn('Phone notifications not turned off:', err.message));
     try {
       const token = localStorage.getItem('portal_token');
       await axios.post(`${API_URL}/auth/logout`, {}, {
