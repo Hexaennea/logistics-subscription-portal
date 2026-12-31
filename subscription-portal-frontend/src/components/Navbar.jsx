@@ -47,8 +47,8 @@ function notificationLink(n) {
 }
 
 // compact: the technicians' dark bar with the logo, notifications and "Call us"; the theme,
-// profile and sign out are on their Settings tab
-export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, compact = false }) {
+// profile and sign out are on their Settings tab. onNotifications gets each loaded list.
+export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, compact = false, onNotifications }) {
   const { user } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { pathname } = useLocation();
@@ -63,11 +63,17 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, com
 
   useEffect(() => {
     fetchNotifications();
-    const interval = setInterval(() => {
-      if (!document.hidden) fetchNotifications();
-    }, 30000); // refresh every 30s while the tab is visible
-    return () => clearInterval(interval);
-  }, []);
+    // While the tab is visible; the technicians' app also in the background, so a new job rings there
+    const refresh = () => { if (compact || !document.hidden) fetchNotifications(); };
+    const interval = setInterval(refresh, 30000);
+    document.addEventListener('visibilitychange', refresh); // and when the user comes back to it
+    window.addEventListener('refresh-notifications', refresh);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('refresh-notifications', refresh);
+    };
+  }, [compact]);
 
   // Close the notifications dropdown on outside click or Escape
   useEffect(() => {
@@ -98,6 +104,7 @@ export default function Navbar({ sidebarCollapsed, setMobileOpen, onSignOut, com
       });
       setNotifications(res.data);
       setUnreadCount(res.data.filter(n => !n.is_read).length);
+      onNotifications?.(res.data);
     } catch (err) {
       console.warn("Failed to load notifications in navbar:", err.message);
     }

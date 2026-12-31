@@ -66,7 +66,8 @@ export default function MyTickets({ technicianId = null, onOpenJob }) {
   useEffect(() => {
     load();
     const timer = setInterval(() => { if (!document.hidden) load(); }, REFRESH_MS);
-    return () => clearInterval(timer);
+    window.addEventListener('jobs-changed', load); // a job alert came in
+    return () => { clearInterval(timer); window.removeEventListener('jobs-changed', load); };
   }, [load]);
 
   const openJob = (id) => (board ? onOpenJob(id) : setParams(id ? { ticket: id } : {}, { replace: true }));
