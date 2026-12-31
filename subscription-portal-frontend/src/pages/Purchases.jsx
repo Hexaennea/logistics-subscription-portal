@@ -33,8 +33,9 @@ export default function Purchases() {
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [selectedPlanId, setSelectedPlanId] = useState('');
   const [customPrice, setCustomPrice] = useState(0);
-  const [cgstAmount, setCgstAmount] = useState(0);
-  const [sgstAmount, setSgstAmount] = useState(0);
+  // As typed; an empty field is saved as 0
+  const [cgstAmount, setCgstAmount] = useState('');
+  const [sgstAmount, setSgstAmount] = useState('');
   const [gstDetails, setGstDetails] = useState('');
   // Invoice the price was filled from ({ id, number }), sent as portal_invoice_id on activation
   const [invoicedSource, setInvoicedSource] = useState(null);
@@ -95,6 +96,8 @@ export default function Purchases() {
     if (!selectedPlanId) return;
     const plan = plans.find(p => p.id === selectedPlanId);
     if (plan) setCustomPrice(parseFloat(plan.price));
+    setCgstAmount('');
+    setSgstAmount('');
     if (!selectedCustomerId) return;
 
     let cancelled = false;
@@ -104,8 +107,8 @@ export default function Purchases() {
     }).then(({ data }) => {
       if (cancelled || !data?.found) return;
       setCustomPrice(data.amount);
-      setCgstAmount(data.cgst);
-      setSgstAmount(data.sgst);
+      setCgstAmount(data.cgst || '');
+      setSgstAmount(data.sgst || '');
       setInvoicedSource({ id: data.invoice_id, number: data.invoice_number });
     }).catch(() => { /* keep catalog price */ });
 
@@ -137,8 +140,8 @@ export default function Purchases() {
         subscription_plan_id: selectedPlanId,
         starts_at: startDate,
         bought_price: customPrice,
-        cgst: cgstAmount,
-        sgst: sgstAmount,
+        cgst: Number(cgstAmount) || 0,
+        sgst: Number(sgstAmount) || 0,
         gst_details: gstDetails,
         portal_invoice_id: invoicedSource?.id || null
       }, {
@@ -244,6 +247,9 @@ export default function Purchases() {
     setIsOpen(false);
     setSelectedPlanId('');
     setCustomPrice(0);
+    setCgstAmount('');
+    setSgstAmount('');
+    setGstDetails('');
     setStartDate(todayIST());
     setError('');
     setShowPurchaseModal(true);
@@ -652,9 +658,11 @@ export default function Purchases() {
                     <input 
                       type="number" 
                       step="0.01"
+                      min="0"
                       className="form-control form-control-premium"
                       value={cgstAmount}
-                      onChange={(e) => setCgstAmount(parseFloat(e.target.value) || 0)}
+                      onChange={(e) => setCgstAmount(e.target.value)}
+                      placeholder="0"
                     />
                   </div>
 
@@ -663,9 +671,11 @@ export default function Purchases() {
                     <input 
                       type="number" 
                       step="0.01"
+                      min="0"
                       className="form-control form-control-premium"
                       value={sgstAmount}
-                      onChange={(e) => setSgstAmount(parseFloat(e.target.value) || 0)}
+                      onChange={(e) => setSgstAmount(e.target.value)}
+                      placeholder="0"
                     />
                   </div>
 

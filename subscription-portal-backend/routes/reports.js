@@ -33,6 +33,9 @@ router.get('/sales', verifyToken, requirePermission('reports.view'), async (req,
                 sp.plan_name,
                 sp.is_device_subscription,
                 spp.bought_price,
+                spp.cgst,
+                spp.sgst,
+                spp.gst_details,
                 spp.status
             FROM \`subscription_plan_purchases\` spp
             JOIN \`hexaennea_logistics_customers\` c ON spp.Customer_ID = c.id
