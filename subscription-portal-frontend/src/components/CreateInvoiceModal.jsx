@@ -6,6 +6,7 @@ import { API_URL } from '../config';
 import Select from './AppSelect';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import { PRODUCT_TYPE_OPTIONS } from '../utils/itemTypes';
+import { stockProblem, withStockLeft } from '../utils/itemStock';
 import { etaError, todayInputMin } from '../utils/validation';
 
 const EMPTY_LINE = { type: 'Device', device_id: null, kit_id: null, kit_parts: null, name: '', hsn_sac: '', quantity: 1, unit: 'Piece', unit_price: '', discount_type: 'percentage', discount_value: '', validity_period: '1 Year' };
@@ -25,7 +26,10 @@ const lineNet = (item) => {
 const TYPE_OPTIONS = [...PRODUCT_TYPE_OPTIONS, { subType: 'kit', type: 'Kit', label: 'Kit / Package' }];
 const kitPartsLabel = (parts) => (parts || []).map(p => `${p.name}${p.quantity > 1 ? ` x${p.quantity}` : ''}`).join(' + ');
 const formatINR = (value) => `₹${Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`;
-const selectMenuStyles = { menuPortal: base => ({ ...base, zIndex: 9999 }) };
+const selectMenuStyles = {
+  menuPortal: base => ({ ...base, zIndex: 9999 }),
+  option: (base, state) => ({ ...base, opacity: state.isDisabled ? 0.55 : 1 })
+};
 const auth = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` } });
 
 /** An admin's urgent invoice: sent to the Super Admin, and an invoice only once approved. */
@@ -56,6 +60,8 @@ export default function CreateInvoiceModal({ onClose, onSent }) {
     if (!Number.isInteger(quantity) || quantity <= 0) return setError('Quantity must be a whole number greater than 0');
     if (Number(draft.unit_price || 0) < 0 || Number(draft.discount_value || 0) < 0) return setError('Rate and discount cannot be negative');
     const item = { ...draft, quantity };
+    const noStock = stockProblem(options.devices, lines, item);
+    if (noStock) return setError(noStock);
     delete item.device; // catalog row is only needed for the picker
     setLines(prev => [...prev, item]);
     setDraft(EMPTY_LINE);
@@ -166,9 +172,9 @@ export default function CreateInvoiceModal({ onClose, onSent }) {
                 <div className="col-md-8">
                   <label className="form-label small fw-semibold mb-1">Select Item from Inventory Catalog</label>
                   <Select
-                    options={options.devices.filter(d => getProductType(d.type) === draft.type).map(d => ({ value: d.id, label: d.name, device: d }))}
+                    options={withStockLeft(options.devices.filter(d => getProductType(d.type) === draft.type), lines).map(d => ({ value: d.id, label: d.name, device: d }))}
                     formatOptionLabel={({ label, device }) => {
-                      const stock = Number(device?.stock_count || 0);
+                      const stock = device?.stock_left || 0;
                       return (
                         <div className="d-flex justify-content-between align-items-center w-100" style={{ fontSize: '0.88rem' }}>
                           <span className="fw-semibold text-dark me-2">{label}</span>
@@ -181,6 +187,7 @@ export default function CreateInvoiceModal({ onClose, onSent }) {
                         </div>
                       );
                     }}
+                    isOptionDisabled={({ device }) => device?.stock_left <= 0}
                     value={draft.device_id ? { value: draft.device_id, label: draft.name, device: draft.device } : null}
                     onChange={(option) => setDraft(prev => option ? {
                       ...prev,
