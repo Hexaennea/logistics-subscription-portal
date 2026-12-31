@@ -1,111 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import Select from '../components/AppSelect';
-import { 
-  CreditCard, 
-  Plus, 
-  RefreshCw, 
-  AlertOctagon, 
-  Sparkles, 
-  Calendar, 
-  ArrowUpDown,
-  Search,
-  Check,
-  ChevronDown,
-  Edit2,
-  Trash2,
-  AlertTriangle,
-  CheckCircle,
-  Clock,
-  MoreVertical
-} from 'lucide-react';
+import { AlertOctagon, AlertTriangle, Check, CheckCircle, ChevronDown, Clock, CreditCard, Edit2, Pencil, Plus, Trash2 } from 'lucide-react';
 import axios from 'axios';
 import { useAuth } from '../App';
-import ReusableTable from '../components/ReusableTable';
+import ListPage, { StatusLabel } from '../components/ListPage';
 import { API_URL } from '../config';
 import { createPortal } from 'react-dom';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
+import { showAlert, showConfirm, showToast } from '../utils/alerts';
+import { isExpired, isExpiring, isHardware, isRunning, purchaseDate, statusText, statusTone, withStatus } from '../utils/purchases';
 
-const ActionMenu = ({ row, openStatusModal, handleDelete, openEditModal, checkPermission }) => {
-  const [open, setOpen] = useState(false);
-  const [coords, setCoords] = useState({ top: 0, left: 0 });
-  const buttonRef = React.useRef(null);
-  
-  const toggleMenu = (e) => {
-    e.stopPropagation();
-    if (!open && buttonRef.current) {
-      const rect = buttonRef.current.getBoundingClientRect();
-      setCoords({
-        top: rect.bottom + window.scrollY + 4,
-        left: rect.right + window.scrollX - 220
-      });
-    }
-    setOpen(!open);
-  };
-
-  return (
-    <div className="position-relative">
-      <button 
-        ref={buttonRef}
-        className="btn btn-sm btn-action-icon p-2 rounded-3 hover-lift d-flex align-items-center justify-content-center"
-        style={{ width: '32px', height: '32px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}
-        onClick={toggleMenu}
-        title="More Actions"
-      >
-        <MoreVertical size={16} />
-      </button>
-      
-      {open && createPortal(
-        <>
-          <div 
-            className="position-fixed top-0 start-0 w-100 h-100" 
-            style={{ zIndex: 9999 }} 
-            onClick={(e) => { e.stopPropagation(); setOpen(false); }} 
-          />
-          <div 
-            className="position-absolute glass-card p-1 shadow-lg d-flex flex-column gap-1 fade-in"
-            style={{ 
-              top: coords.top + 'px', 
-              left: coords.left + 'px', 
-              zIndex: 10000, 
-              width: '220px', 
-              backgroundColor: 'var(--bg-secondary)', 
-              borderRadius: '12px', 
-              border: '1px solid var(--border-color)' 
-            }}
-          >
-            {checkPermission('purchases.edit') && (
-              <button 
-                className="btn btn-sm text-start hover-bg-fade d-flex align-items-center gap-2 border-0 bg-transparent text-primary px-3 py-2 fw-semibold"
-                onClick={() => { setOpen(false); openEditModal(row); }}
-              >
-                <Edit2 size={14} /> Edit Purchase
-              </button>
-            )}
-
-
-            {checkPermission('purchases.cancel') && (
-              <button 
-                className="btn btn-sm text-start hover-bg-fade d-flex align-items-center gap-2 border-0 bg-transparent text-secondary px-3 py-2 fw-semibold"
-                onClick={() => { setOpen(false); openStatusModal(row.id, row.status); }}
-              >
-                <AlertOctagon size={14} /> Change Status
-              </button>
-            )}
-            {checkPermission('purchases.cancel') && (
-              <button 
-                className="btn btn-sm text-start hover-bg-fade d-flex align-items-center gap-2 border-0 bg-transparent text-danger px-3 py-2 fw-semibold"
-                onClick={() => { setOpen(false); handleDelete(row.id); }}
-              >
-                <Trash2 size={14} /> Delete Purchase
-              </button>
-            )}
-        </div>
-        </>,
-        document.body
-      )}
-    </div>
-  );
-};
+const rupees = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
+const ROW_COLOURS = { expired: 'row-expired', expiring_soon: 'row-expiring-soon', lifetime: 'row-lifetime', suspended: 'row-suspended' };
 
 export default function Purchases() {
   const { checkPermission } = useAuth();
@@ -115,23 +21,12 @@ export default function Purchases() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [summaryCounts, setSummaryCounts] = useState({ expired: 0, expiring: 0, active: 0 });
-
-  // Confirm/Prompt Modal state
-  const [confirmModal, setConfirmModal] = useState({ 
-    show: false, 
-    action: null, 
-    message: '', 
-    title: '',
-    isPrompt: false,
-    promptValue: '',
-    promptLabel: ''
-  });
+  const [loadError, setLoadError] = useState('');
+  const [deletingId, setDeletingId] = useState(null);
 
   // Modals
   const [showPurchaseModal, setShowPurchaseModal] = useState(false);
   const [showStatusModal, setShowStatusModal] = useState(false);
-  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
 
   // Form Fields
@@ -158,12 +53,6 @@ export default function Purchases() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
 
-  // Search boxes above the Software and Hardware purchase tables
-  const [softwareSearch, setSoftwareSearch] = useState('');
-  const [hardwareSearch, setHardwareSearch] = useState('');
-  // Which purchase list is shown: 'software' or 'hardware' (tab buttons, same style as the Plans page)
-  const [purchaseType, setPurchaseType] = useState('software');
-
   // Status Modals Target
   const [targetPurchaseId, setTargetPurchaseId] = useState(null);
   const [targetStatus, setTargetStatus] = useState('active');
@@ -178,126 +67,26 @@ export default function Purchases() {
   const { guard: guardStatus } = useUnsavedChanges(targetStatus, showStatusModal);
   const { guard: guardEdit } = useUnsavedChanges(editData, showEditModal);
 
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const get = (path, params) => axios.get(`${API_URL}${path}`, { params, headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` } });
+      const [plansRes, customersRes, salesRes] = await Promise.all([get('/plans'), get('/customers', { limit: 100 }), get('/reports/sales')]);
+      setPlans(plansRes.data);
+      setCustomers(customersRes.data.data); // the form lists the ones that fit the chosen plan
+      setPurchases(withStatus(salesRes.data));
+      setLoadError('');
+    } catch (err) {
+      console.error(err);
+      setLoadError('Failed to load transaction catalogs.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     fetchData();
   }, []);
-
-  const fetchData = async () => {
-    setLoading(true);
-    try {
-      const token = localStorage.getItem('portal_token');
-      
-      // Get plans
-      const plansRes = await axios.get(`${API_URL}/plans`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      setPlans(plansRes.data);
-
-      // Get customers list (for select dropdown)
-      const custRes = await axios.get(`${API_URL}/customers?limit=100`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      // Store all customers. We will dynamically filter them in the dropdown based on the selected plan.
-      setCustomers(custRes.data.data);
-
-      // Get recent purchases listing
-      // Using reports/sales endpoint to get sales history with detailed joins
-      const salesRes = await axios.get(`${API_URL}/reports/sales`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-
-      const now = new Date();
-      now.setHours(0, 0, 0, 0);
-
-      let expiredCount = 0;
-      let expiringCount = 0;
-      let activeCount = 0;
-
-      const customerMaxExpiry = {};
-      salesRes.data.forEach(p => {
-        if (p.status !== 'cancelled' && p.status !== 'suspended') {
-            const custId = p.Customer_ID || p.customer_id || p.customer_name || p.id;
-            const expTime = p.expiry_date ? new Date(p.expiry_date).getTime() : Infinity;
-            if (!customerMaxExpiry[custId] || expTime > customerMaxExpiry[custId]) {
-                customerMaxExpiry[custId] = expTime;
-            }
-        }
-      });
-
-      const processedPurchases = salesRes.data.map(p => {
-        let computedStatus = p.status;
-        let daysLeft = null;
-        
-        const custId = p.Customer_ID || p.customer_id || p.customer_name || p.id;
-        const currentExpTime = p.expiry_date ? new Date(p.expiry_date).getTime() : Infinity;
-        const isSuperseded = currentExpTime < customerMaxExpiry[custId];
-
-        if (p.status !== 'cancelled' && p.status !== 'suspended' && p.expiry_date) {
-            const expDate = new Date(p.expiry_date);
-            expDate.setHours(0, 0, 0, 0);
-            
-            const diffTime = expDate - now;
-            daysLeft = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-            
-            if (daysLeft < 0) {
-                if (isSuperseded) {
-                    computedStatus = 'expired_renewed';
-                } else {
-                    computedStatus = 'expired';
-                    expiredCount++;
-                }
-            } else if (daysLeft >= 0 && daysLeft <= 7) {
-                if (isSuperseded) {
-                    computedStatus = 'active';
-                } else {
-                    computedStatus = 'expiring_soon';
-                    expiringCount++;
-                }
-            } else if (daysLeft > 10000) {
-                computedStatus = 'lifetime';
-                activeCount++;
-            } else if (p.status === 'active') {
-                activeCount++;
-            }
-        } else if (p.status === 'active') {
-             activeCount++;
-        }
-        
-        return {
-            ...p,
-            computedStatus,
-            daysLeft
-        };
-      });
-
-      const priority = {
-        'expired': 1,
-        'expiring_soon': 2,
-        'active': 3,
-        'lifetime': 4,
-        'suspended': 5,
-        'cancelled': 6,
-        'expired_renewed': 7
-      };
-
-      processedPurchases.sort((a, b) => {
-        const pA = priority[a.computedStatus] || 99;
-        const pB = priority[b.computedStatus] || 99;
-        if (pA !== pB) return pA - pB;
-        return new Date(b.date || b.purchased_at || 0) - new Date(a.date || a.purchased_at || 0);
-      });
-
-      setSummaryCounts({ expired: expiredCount, expiring: expiringCount, active: activeCount });
-      setPurchases(processedPurchases);
-
-      setLoading(false);
-    } catch (err) {
-      console.error(err);
-      setError('Failed to load transaction catalogs.');
-      setLoading(false);
-    }
-  };
 
   // When a plan is picked, fill price/GST from the customer's invoice for that plan;
   // fall back to the plan's catalog price when no invoice line is found.
@@ -322,18 +111,6 @@ export default function Purchases() {
 
     return () => { cancelled = true; };
   }, [selectedPlanId, selectedCustomerId, plans]);
-
-  const requestConfirmation = (title, message, action, isPrompt = false, promptLabel = '', defaultValue = '') => {
-    setConfirmModal({ 
-      show: true, 
-      action, 
-      message, 
-      title,
-      isPrompt,
-      promptLabel,
-      promptValue: defaultValue
-    });
-  };
 
   // Name of the selected customer's active plan, if any — a customer can hold only one active plan.
   const selectedCustomer = customers.find(c => c.id === selectedCustomerId);
@@ -444,253 +221,88 @@ export default function Purchases() {
     }
   };
 
-  const handleDelete = (id) => {
-    requestConfirmation(
-      "Delete Purchase",
-      "Are you sure you want to permanently delete this subscription purchase?",
-      async () => {
-        try {
-          const token = localStorage.getItem('portal_token');
-          await axios.delete(`${API_URL}/purchases/${id}`, {
-            headers: { Authorization: `Bearer ${token}` }
-          });
-          fetchData();
-        } catch (err) {
-          setError(err.response?.data?.message || 'Failed to delete subscription purchase');
-        }
-      }
-    );
-  };
-
-  const handleRenew = (id, originalPrice) => {
-    requestConfirmation(
-      "Renew Subscription",
-      "Extend subscription validity by 1 billing cycle?",
-      async () => {
-        setError('');
-        try {
-          const token = localStorage.getItem('portal_token');
-          await axios.post(`${API_URL}/purchases/${id}/renew`, {
-            renew_price: parseFloat(originalPrice)
-          }, {
-            headers: { Authorization: `Bearer ${token}` }
-          });
-          fetchData();
-        } catch (err) {
-          setError(err.response?.data?.message || 'Failed to renew subscription');
-        }
-      }
-    );
-  };
-
-  const handleConvertToLifetime = (id) => {
-    requestConfirmation(
-      "Convert to Lifetime",
-      "Enter conversion fee amount (INR):",
-      async (price) => {
-        if (!price) return;
-        setError('');
-        try {
-          const token = localStorage.getItem('portal_token');
-          await axios.post(`${API_URL}/purchases/${id}/convert-lifetime`, {
-            price: parseFloat(price)
-          }, {
-            headers: { Authorization: `Bearer ${token}` }
-          });
-          fetchData();
-        } catch (err) {
-          setError(err.response?.data?.message || 'Failed to convert to lifetime');
-        }
-      },
-      true,
-      "Conversion Fee (INR)",
-      "99999.00"
-    );
-  };
-
-  // Table search: matches customer name, plan name or status (e.g. "active", "expired", "expiring soon", "renewed")
-  const matchesSearch = (row, query) => {
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    const status = `${row.computedStatus || ''} ${row.status || ''} ${row.computedStatus === 'expired_renewed' ? 'expired (renewed)' : ''}`.replace(/_/g, ' ');
-    return [row.customer_name, row.plan_name, status].some(v => String(v || '').toLowerCase().includes(q));
-  };
-  const renderTableSearch = (value, onChange, label) => (
-    <div className="position-relative" style={{ width: '100%', maxWidth: 320 }}>
-      <Search size={16} className="position-absolute text-muted" style={{ left: 12, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
-      <input
-        type="search"
-        className="form-control form-control-premium"
-        style={{ paddingLeft: 36 }}
-        placeholder="Search customer, plan or status..."
-        aria-label={label}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </div>
-  );
-
-  const headers = ['Purchase Date', 'Customer Name', 'Plan Name', 'Bought Price', 'Status'];
-  const columns = [
-    (row) => (
-      <div className="d-flex flex-column gap-1">
-        <span className="fw-semibold text-dark-mode-primary">{new Date(row.date || row.purchased_at).toLocaleDateString('en-IN')}</span>
-        {row.expiry_date && (
-          <span className="text-muted fw-medium" style={{ fontSize: '0.75rem' }}>
-            Exp: {new Date(row.expiry_date).toLocaleDateString('en-IN')}
-          </span>
-        )}
-      </div>
-    ),
-    'customer_name',
-    (row) => <span className="fw-medium text-dark-mode-primary">{row.plan_name}</span>,
-    (row) => `₹${parseFloat(row.bought_price).toLocaleString('en-IN')}`,
-    (row) => {
-      if (row.computedStatus === 'expired') {
-        return (
-          <div className="d-flex align-items-center gap-1 text-danger fw-bold" style={{ fontSize: '0.85rem' }}>
-            <AlertTriangle size={14} />
-            <span>Expired {Math.abs(row.daysLeft)} days ago</span>
-          </div>
-        );
-      }
-      if (row.computedStatus === 'expired_renewed') {
-        return (
-          <div className="d-flex align-items-center gap-1 text-muted fw-bold" style={{ fontSize: '0.85rem' }}>
-            <CheckCircle size={14} />
-            <span>Expired (Renewed)</span>
-          </div>
-        );
-      }
-      if (row.computedStatus === 'expiring_soon') {
-        return (
-          <div className="d-flex align-items-center gap-1 text-warning fw-bold" style={{ fontSize: '0.85rem' }}>
-            <Clock size={14} />
-            <span>{row.daysLeft === 0 ? 'Expires today' : `Expiring in ${row.daysLeft} days`}</span>
-          </div>
-        );
-      }
-      
-      let theme = 'danger';
-      if (row.computedStatus === 'active') theme = 'active';
-      if (row.computedStatus === 'suspended') theme = 'warning';
-      if (row.computedStatus === 'lifetime') theme = 'primary';
-      
-      return <span className={`badge-premium badge-premium-${theme} text-capitalize`}>{row.computedStatus}</span>;
+  const handleDelete = async (row) => {
+    const { isConfirmed } = await showConfirm(`The ${row.plan_name} purchase of ${row.customer_name} will be deleted permanently. This can't be undone.`);
+    if (!isConfirmed) return;
+    setDeletingId(row.id);
+    try {
+      await axios.delete(`${API_URL}/purchases/${row.id}`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` }
+      });
+      await fetchData();
+      showToast('Purchase deleted', row.customer_name, 'success');
+    } catch (err) {
+      showAlert(err.response?.data?.message || 'Failed to delete subscription purchase');
+    } finally {
+      setDeletingId(null);
     }
+  };
+
+  const openPurchaseModal = () => {
+    setSelectedCustomerId('');
+    setSearchQuery('');
+    setIsOpen(false);
+    setSelectedPlanId('');
+    setCustomPrice(0);
+    setStartDate(todayIST());
+    setError('');
+    setShowPurchaseModal(true);
+  };
+
+  const hardwareCount = purchases.filter(isHardware).length;
+  const types = [
+    { value: 'software', label: `Software (${purchases.length - hardwareCount})`, match: p => !isHardware(p) },
+    { value: 'hardware', label: `Hardware (${hardwareCount})`, match: isHardware }
   ];
+  const stats = [ // of both types
+    { label: 'Expired', more: ' Subscriptions', value: purchases.filter(isExpired).length, icon: AlertTriangle, tone: 'danger' },
+    { label: 'Expiring', more: ' This Week', value: purchases.filter(isExpiring).length, icon: Clock, tone: 'warning' },
+    { label: 'Active', more: ' Plans', value: purchases.filter(isRunning).length, icon: CheckCircle, tone: 'success' }
+  ];
+  const columns = [
+    { label: 'Customer Name', cell: p => p.customer_name },
+    { label: 'Plan Name', short: 'Plan', wrap: true, cell: p => p.plan_name },
+    { label: 'Bought Price', short: 'Price', cell: p => rupees(p.bought_price) },
+    { label: 'Purchase Date', short: 'Purchased', cell: p => purchaseDate(p.date) },
+    { label: 'Expiry Date', short: 'Expires', cell: p => purchaseDate(p.expiry_date) },
+    { label: 'Status', status: true, cell: p => <StatusLabel tone={statusTone(p)}>{statusText(p)}</StatusLabel> }
+  ];
+  const canEdit = checkPermission('purchases.edit');
+  const canCancel = checkPermission('purchases.cancel');
+  const menu = (p) => [
+    canEdit && { label: 'Edit Purchase', icon: Pencil, run: () => openEditModal(p) },
+    canCancel && { label: 'Change Status', icon: AlertOctagon, run: () => openStatusModal(p.id, p.status) },
+    canCancel && { label: 'Delete Purchase', icon: Trash2, tone: 'is-danger', run: () => handleDelete(p) }
+  ];
+  const file = {
+    name: 'Purchases',
+    columns: [
+      { label: 'Customer Name', value: p => p.customer_name }, { label: 'Plan Name', value: p => p.plan_name }, { label: 'Bought Price', value: p => Number(p.bought_price) },
+      { label: 'Purchase Date', value: p => purchaseDate(p.date) }, { label: 'Expiry Date', value: p => purchaseDate(p.expiry_date) }, { label: 'Status', value: statusText }
+    ]
+  };
 
   return (
-    <div className="py-2">
-      <div className="d-flex justify-content-between align-items-center mb-4">
-        <div>
-          <h2 className="fw-extrabold" style={{ letterSpacing: '-0.8px' }}>Billing & Purchases</h2>
-          <p className="text-muted" style={{ fontSize: '0.9rem' }}>Issue new plans, extend client expiries, convert accounts to lifetime, and manage cancellation lifecycles.</p>
-        </div>
-        {checkPermission('purchases.create') && (
-          <button 
-            className="btn btn-premium d-flex align-items-center gap-2" 
-            onClick={() => {
-              setSelectedCustomerId('');
-              setSearchQuery('');
-              setIsOpen(false);
-              setSelectedPlanId('');
-              setCustomPrice(0);
-              setStartDate(todayIST());
-              setError('');
-              setShowPurchaseModal(true);
-            }}
-          >
-            <Plus size={18} />
-            <span>New Subscription Purchase</span>
-          </button>
-        )}
-      </div>
-
-      <div className="row mb-4 fade-in">
-        {[
-          { label: 'Expired Subscriptions', value: summaryCounts.expired, tone: 'danger', Icon: AlertTriangle },
-          { label: 'Expiring This Week', value: summaryCounts.expiring, tone: 'warning', Icon: Clock },
-          { label: 'Active Plans', value: summaryCounts.active, tone: 'success', Icon: CheckCircle },
-        ].map(({ label, value, tone, Icon }, i, cards) => (
-          <div key={label} className={`col-12 col-md-4 ${i < cards.length - 1 ? 'mb-3 mb-md-0' : ''}`}>
-            {/* h-100 stretches every card to the row height, so a wrapped label doesn't make one card taller */}
-            <div className="glass-card h-100 d-flex align-items-center gap-3 mb-0" style={{ borderLeft: `4px solid var(--${tone})` }}>
-              <div className="p-3 rounded-circle flex-shrink-0" style={{ backgroundColor: `var(--${tone}-light)` }}>
-                <Icon size={24} className={`text-${tone}`} />
-              </div>
-              <div style={{ minWidth: 0 }}>
-                <div className="text-muted fw-semibold" style={{ fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{label}</div>
-                <h3 className="mb-0 fw-extrabold">{value}</h3>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {error && !showPurchaseModal && !showStatusModal && !showEditModal && !confirmModal.show && (
-        <div className="alert alert-danger border-0 rounded-3 p-3 mb-4">{error}</div>
-      )}
-
-      {(() => {
-        const isHardware = purchaseType === 'hardware';
-        const softwarePurchases = purchases.filter(p => Number(p.is_device_subscription) !== 1);
-        const hardwarePurchases = purchases.filter(p => Number(p.is_device_subscription) === 1);
-        const tabs = [
-          { key: 'software', label: 'Software Subscription Purchases', count: softwarePurchases.length },
-          { key: 'hardware', label: 'Hardware Device Purchases', count: hardwarePurchases.length }
-        ];
-        const search = isHardware ? hardwareSearch : softwareSearch;
-        const setSearch = isHardware ? setHardwareSearch : setSoftwareSearch;
-        const visiblePurchases = (isHardware ? hardwarePurchases : softwarePurchases).filter(p => matchesSearch(p, search));
-
-        return (
-      <div className="mb-4">
-        <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mb-3">
-          <div className="d-flex flex-wrap gap-2" role="tablist">
-            {tabs.map(tab => (
-              <button
-                key={tab.key}
-                type="button"
-                role="tab"
-                aria-selected={purchaseType === tab.key}
-                className={`btn ${purchaseType === tab.key ? 'btn-primary' : 'btn-outline-secondary'} fw-semibold`}
-                onClick={() => setPurchaseType(tab.key)}
-              >
-                {tab.label} ({tab.count})
-              </button>
-            ))}
-          </div>
-          {renderTableSearch(search, setSearch, isHardware ? 'Search hardware device purchases' : 'Search software subscription purchases')}
-        </div>
-        <ReusableTable
-          key={purchaseType}
-          headers={headers}
-          data={visiblePurchases}
-          loading={loading}
-          columns={columns}
-          rowClassName={(row) => {
-            if (row.computedStatus === 'expired') return 'row-expired';
-            if (row.computedStatus === 'expiring_soon') return 'row-expiring-soon';
-            if (row.computedStatus === 'lifetime') return 'row-lifetime';
-            if (row.computedStatus === 'suspended') return 'row-suspended';
-            return '';
-          }}
-          actions={(row) => (
-            <div className="d-flex justify-content-end align-items-center gap-2 pe-2">
-              <ActionMenu 
-                row={row} 
-                openStatusModal={openStatusModal} 
-                handleDelete={handleDelete} 
-                openEditModal={openEditModal} 
-                checkPermission={checkPermission} 
-              />
-            </div>
-          )}
-        />
-      </div>
-        );
-      })()}
+    <>
+      <ListPage
+        icon={CreditCard}
+        title="Billing & Purchases"
+        text="Issue new plans, extend client expiries, and manage cancellation lifecycles."
+        action={checkPermission('purchases.create') && <button type="button" className="btn btn-primary" onClick={openPurchaseModal}><Plus size={18} /> New Subscription Purchase</button>}
+        noun="purchases"
+        rows={purchases}
+        loading={loading}
+        error={loadError}
+        onRetry={fetchData}
+        search={{ placeholder: 'Search customer, plan or status...', fields: p => [p.customer_name, p.plan_name, statusText(p), p.status, p.computedStatus?.replace(/_/g, ' ')] }}
+        filters={[{ name: 'type', label: 'Purchase type', wide: true, options: types }]}
+        stats={() => stats}
+        columns={columns}
+        rowClass={p => ROW_COLOURS[p.computedStatus]}
+        menu={canEdit || canCancel ? menu : undefined}
+        busyKey={deletingId}
+        file={file}
+      />
 
       {/* Modal - New Subscription Purchase */}
       {showPurchaseModal && createPortal(
@@ -1274,73 +886,6 @@ export default function Purchases() {
         </div>,
         document.body
       )}
-
-      {/* Confirmation / Prompt Modal */}
-      {confirmModal.show && createPortal(
-        <div 
-          className="modal fade show d-block" 
-          style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1100 }}
-          role="dialog"
-        >
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content border-0 rounded-4 shadow-lg modal-content-premium">
-              <div className="modal-header border-bottom">
-                <h5 className="modal-title fw-extrabold text-primary d-flex align-items-center gap-2">
-                  <AlertOctagon size={20} className={confirmModal.title.includes("Convert") ? "text-info" : "text-primary"} />
-                  {confirmModal.title}
-                </h5>
-                <button 
-                  type="button" 
-                  className="btn-close" 
-                  onClick={() => setConfirmModal({ ...confirmModal, show: false })}
-                ></button>
-              </div>
-              <div className="modal-body py-4">
-                <p className={`fs-6 text-muted ${confirmModal.isPrompt ? 'mb-3' : 'mb-0'}`}>{confirmModal.message}</p>
-                {confirmModal.isPrompt && (
-                  <div className="mt-2">
-                    <label className="form-label fw-semibold text-muted">{confirmModal.promptLabel}</label>
-                    <input 
-                      type="number" 
-                      className="form-control form-control-premium"
-                      value={confirmModal.promptValue}
-                      onChange={(e) => setConfirmModal({ ...confirmModal, promptValue: e.target.value })}
-                      autoFocus
-                    />
-                  </div>
-                )}
-              </div>
-              <div className="modal-footer border-top">
-                <button 
-                  type="button" 
-                  className="btn btn-secondary px-4" 
-                  onClick={() => setConfirmModal({ ...confirmModal, show: false })}
-                  disabled={submitting}
-                >
-                  Cancel
-                </button>
-                <button 
-                  type="button" 
-                  className={`btn ${confirmModal.title.includes("Convert") ? "btn-info text-white" : "btn-primary"} px-4 py-2 fw-bold`}
-                  onClick={() => {
-                    if (confirmModal.isPrompt) {
-                      confirmModal.action(confirmModal.promptValue);
-                    } else {
-                      confirmModal.action();
-                    }
-                    setConfirmModal({ ...confirmModal, show: false });
-                  }}
-                  disabled={submitting}
-                >
-                  {submitting ? <><span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Processing...</> : 'Confirm'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-
-    </div>
+    </>
   );
 }

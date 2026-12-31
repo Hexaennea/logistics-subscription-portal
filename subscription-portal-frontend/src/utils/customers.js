@@ -25,9 +25,3 @@ export const STATUS_FILTERS = [
   { value: 'inactive', label: 'Inactive', match: c => !isActive(c) },
   { value: 'suspended', label: 'Suspended', match: c => planStatus(c) === 'suspended' }
 ];
-
-/** Page buttons with gaps, e.g. [1, 2, 3, null, 9] */
-export const pageButtons = (current, pages) => {
-  const numbers = Array.from({ length: pages }, (_, i) => i + 1).filter(n => n === 1 || n === pages || Math.abs(n - current) <= 1 || (current <= 2 && n <= 3) || (current >= pages - 1 && n >= pages - 2));
-  return numbers.flatMap((n, i) => (i > 0 && n - numbers[i - 1] > 1 ? [null, n] : [n]));
-};

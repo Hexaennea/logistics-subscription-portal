@@ -1,21 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Dropdown } from 'react-bootstrap';
 import {
-  AlertCircle, BarChart3, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock, Download, Eye, EyeOff, Info, MoreVertical, Pencil, Plus, Search, Trash2, Users
+  AlertCircle, BarChart3, CalendarDays, CheckCircle2, Clock, Eye, EyeOff, Info, Pencil, Plus, Trash2, Users
 } from 'lucide-react';
 import axios from 'axios';
 import { useAuth } from '../App';
 import CustomerReport from '../components/CustomerReport';
+import ListPage, { StatusLabel } from '../components/ListPage';
 import { API_URL } from '../config';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import SkeletonLoader from '../components/SkeletonLoader';
 import { showAlert as showMessage, showConfirm, showToast } from '../utils/alerts';
-import exportCsv from '../utils/exportCsv';
-import { STATUS_FILTERS, addedThisMonth, isActive, pageButtons, planName, savedDate, statusLabel } from '../utils/customers';
-import '../technician.css';
-
-const PAGE_SIZE = 20;
+import { STATUS_FILTERS, addedThisMonth, isActive, planName, savedDate, statusLabel } from '../utils/customers';
 
 // GSTIN: 2-digit state code + 10-char PAN + entity number + 'Z' + checksum, e.g. 07AAAAA1111A1Z1
 const GSTIN_PATTERN = '[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]';
@@ -41,9 +37,6 @@ export default function Customers() {
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [page, setPage] = useState(1);
-  const [view, setView] = useState({ search: '', status: '', plan: '' });
-  const choose = (field, value) => { setView(prev => ({ ...prev, [field]: value })); setPage(1); };
   const [reportFor, setReportFor] = useState(null); // customer whose usage report is open
   const [deletingId, setDeletingId] = useState(null);
 
@@ -308,15 +301,6 @@ export default function Customers() {
   const formatAmount = (value) => `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
   const formatDate = (value) => (value ? new Date(value).toLocaleDateString('en-IN') : '-');
 
-  const term = view.search.trim().toLowerCase();
-  const rows = customers
-    .filter(STATUS_FILTERS.find(s => s.value === view.status).match)
-    .filter(c => !view.plan || planName(c) === view.plan)
-    .filter(c => !term || [c.Name, c.id, c.gstin, c.email_address, c.mobile_number].some(v => String(v || '').toLowerCase().includes(term)));
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const current = Math.min(page, pages);
-  const start = (current - 1) * PAGE_SIZE;
-  const shown = rows.slice(start, start + PAGE_SIZE);
   const plans = [...new Set(customers.map(planName))].sort((a, b) => a.localeCompare(b));
   const active = customers.filter(isActive).length;
   const stats = [
@@ -327,112 +311,58 @@ export default function Customers() {
   ];
   const canEdit = checkPermission('customers.create');
 
-  const download = () => exportCsv('Customers', [
-    { label: 'Company Name', value: c => c.Name }, { label: 'Customer ID', value: c => c.id }, { label: 'GSTIN', value: c => c.gstin },
-    { label: 'Email Address', value: c => c.email_address }, { label: 'Contact No', value: c => c.mobile_number }, { label: 'Plan', value: planName },
-    { label: 'Status', value: statusLabel }, { label: 'Added On', value: c => savedDate(c.created_at) }
-  ], rows);
+  const openCreateModal = () => {
+    resetForm();
+    setEditMode(false);
+    setEditCustomerId(null);
+    setShowCreateModal(true);
+  };
+
+  const columns = [
+    { label: 'Company Name', cell: c => c.Name },
+    { label: 'GSTIN', cell: c => <span className={`customer-gstin ${c.gstin ? '' : 'is-empty'}`}>{c.gstin || 'Not Provided'}</span> },
+    { label: 'Email Address', short: 'Email', wrap: true, cell: c => c.email_address || '—' },
+    { label: 'Contact No', short: 'Contact', cell: c => c.mobile_number || '—' },
+    { label: 'Status', status: true, cell: c => <StatusLabel tone={isActive(c) ? 'success' : ''}>{statusLabel(c)}</StatusLabel> }
+  ];
+  const menu = (c) => [
+    { label: 'View Details', icon: Eye, run: () => handleViewProfile(c) },
+    canEdit && { label: 'Edit Customer', icon: Pencil, run: () => handleEditClick(c) },
+    { label: 'View Reports', icon: BarChart3, run: () => setReportFor(c) },
+    isSuperAdmin && { label: 'Delete Customer', icon: Trash2, tone: 'is-danger', run: () => handleDelete(c) }
+  ];
+  const file = {
+    name: 'Customers',
+    columns: [
+      { label: 'Company Name', value: c => c.Name }, { label: 'Customer ID', value: c => c.id }, { label: 'GSTIN', value: c => c.gstin },
+      { label: 'Email Address', value: c => c.email_address }, { label: 'Contact No', value: c => c.mobile_number }, { label: 'Plan', value: planName },
+      { label: 'Status', value: statusLabel }, { label: 'Added On', value: c => savedDate(c.created_at) }
+    ]
+  };
 
   return (
-    <div className="staff-page">
-      <header className="staff-head customer-head">
-        <span className="staff-head-icon"><Users size={26} /></span>
-        <div><h2>Customers</h2><p>Monitor client statuses, e-way/GST usage metrics, and historical logs.</p></div>
-        {canEdit && (
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              resetForm();
-              setEditMode(false);
-              setEditCustomerId(null);
-              setShowCreateModal(true);
-            }}
-          >
-            <Plus size={18} /> Add Customer
-          </button>
-        )}
-      </header>
-
-      {loading ? <SkeletonLoader type="page" rows={6} cols={6} /> : loadError ? (
-        <div className="glass-card text-center py-5" role="alert">
-          <p className="text-danger">{loadError}</p>
-          <button type="button" className="btn btn-outline-secondary btn-sm" onClick={fetchCustomers}>Try again</button>
-        </div>
-      ) : (
-        <>
-          <div className="customer-bar">
-            <div className="staff-tools">
-              <div className="staff-search">
-                <Search className="tech-search-icon" size={18} />
-                <input className="form-control form-control-premium" placeholder="Search company name, ID, email or GSTIN..." aria-label="Search customers" value={view.search} onChange={e => choose('search', e.target.value)} />
-              </div>
-              <select className="form-select form-control-premium" aria-label="Status" value={view.status} onChange={e => choose('status', e.target.value)}>
-                {STATUS_FILTERS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
-              </select>
-              <select className="form-select form-control-premium" aria-label="Plan" value={view.plan} onChange={e => choose('plan', e.target.value)}>
-                <option value="">All Plans</option>
-                {plans.map(plan => <option key={plan} value={plan}>{plan}</option>)}
-              </select>
-              <dl className="customer-stats">
-                {stats.map(({ label, more, value, icon: Icon, tone }) => (
-                  <div key={label} className={tone}><Icon size={20} /><div><dt>{label}{more && <span>{more}</span>}</dt><dd>{value.toLocaleString('en-IN')}</dd></div></div>
-                ))}
-              </dl>
-              <button type="button" title="Export" aria-label="Export" className="btn staff-export" disabled={rows.length === 0} onClick={download}><Download size={17} /> <span>Export</span></button>
-            </div>
-          </div>
-
-          <div className="glass-card staff-card">
-            {rows.length === 0 ? (
-              <div className="text-center py-5 text-muted">{customers.length === 0 ? 'No customers added yet' : 'No customers match'}</div>
-            ) : (
-              <>
-                <div className="table-responsive staff-list customer-list">
-                  <table className="table align-middle mb-0">
-                    <thead><tr><th>Company Name</th><th>GSTIN</th><th>Email Address</th><th>Contact No</th><th className="staff-status">Status</th><th className="text-end">Actions</th></tr></thead>
-                    <tbody>
-                      {shown.map(c => (
-                        <tr key={c.id}>
-                          <td className="staff-name"><strong>{c.Name}</strong></td>
-                          <td className="customer-line" data-label="GSTIN"><span className={`customer-gstin ${c.gstin ? '' : 'is-empty'}`}>{c.gstin || 'Not Provided'}</span></td>
-                          <td className="customer-line customer-email" data-label="Email">{c.email_address || '—'}</td>
-                          <td className="customer-line" data-label="Contact">{c.mobile_number || '—'}</td>
-                          <td className="staff-status customer-line" data-label="Status"><span className={`tech-status ${isActive(c) ? 'success' : ''}`}>{statusLabel(c)}</span></td>
-                          <td className="staff-menu">
-                              <Dropdown align="end">
-                                <Dropdown.Toggle as="button" type="button" bsPrefix="staff-dots" disabled={deletingId === c.id} aria-label={`More actions for ${c.Name}`}>{deletingId === c.id ? <span className="spinner-border spinner-border-sm" role="status" aria-label="Deleting" /> : <MoreVertical size={17} />}</Dropdown.Toggle>
-                                {createPortal( // outside the table, which would cut it off
-                                  <Dropdown.Menu className="staff-actions">
-                                    <Dropdown.Item as="button" type="button" onClick={() => handleViewProfile(c)}><Eye size={17} /> View Details</Dropdown.Item>
-                                    {canEdit && <Dropdown.Item as="button" type="button" onClick={() => handleEditClick(c)}><Pencil size={17} /> Edit Customer</Dropdown.Item>}
-                                    <Dropdown.Item as="button" type="button" onClick={() => setReportFor(c)}><BarChart3 size={17} /> View Reports</Dropdown.Item>
-                                    {isSuperAdmin && <Dropdown.Item as="button" type="button" className="is-danger" onClick={() => handleDelete(c)}><Trash2 size={17} /> Delete Customer</Dropdown.Item>}
-                                  </Dropdown.Menu>,
-                                  document.body
-                                )}
-                              </Dropdown>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <footer className="staff-foot">
-                  <span>Showing {start + 1} – {start + shown.length} of {rows.length} records</span>
-                  <nav aria-label="Pages">
-                    <button type="button" disabled={current === 1} onClick={() => setPage(current - 1)} aria-label="Previous page"><ChevronLeft size={17} /></button>
-                    {pageButtons(current, pages).map((n, i) => (n === null ? <span key={`gap-${i}`}>…</span> : (
-                      <button key={n} type="button" className={n === current ? 'active' : ''} aria-current={n === current ? 'page' : undefined} onClick={() => setPage(n)}>{n}</button>
-                    )))}
-                    <button type="button" disabled={current === pages} onClick={() => setPage(current + 1)} aria-label="Next page"><ChevronRight size={17} /></button>
-                  </nav>
-                </footer>
-              </>
-            )}
-          </div>
-        </>
-      )}
+    <>
+      <ListPage
+        icon={Users}
+        title="Customers"
+        text="Monitor client statuses, e-way/GST usage metrics, and historical logs."
+        action={canEdit && <button type="button" className="btn btn-primary" onClick={openCreateModal}><Plus size={18} /> Add Customer</button>}
+        noun="customers"
+        rows={customers}
+        loading={loading}
+        error={loadError}
+        onRetry={fetchCustomers}
+        search={{ placeholder: 'Search company name, ID, email or GSTIN...', fields: c => [c.Name, c.id, c.gstin, c.email_address, c.mobile_number] }}
+        filters={[
+          { name: 'status', label: 'Status', options: STATUS_FILTERS },
+          { name: 'plan', label: 'Plan', options: [{ value: '', label: 'All Plans' }, ...plans.map(plan => ({ value: plan, label: plan, match: c => planName(c) === plan }))] }
+        ]}
+        stats={() => stats}
+        columns={columns}
+        menu={menu}
+        busyKey={deletingId}
+        file={file}
+      />
 
       {reportFor && <CustomerReport customer={reportFor} onClose={() => setReportFor(null)} />}
 
@@ -1097,6 +1027,6 @@ export default function Customers() {
         </div>,
         document.body
       )}
-    </div>
+    </>
   );
 }

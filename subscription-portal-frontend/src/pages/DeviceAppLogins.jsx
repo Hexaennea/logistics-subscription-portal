@@ -1,133 +1,39 @@
-import React, { useState, useEffect, useRef } from 'react';
-import {
-  Users,
-  Plus,
-  UserCheck,
-  UserX,
-  MoreVertical,
-  Trash2,
-  Edit2,
-  Search,
-  Filter,
-  Eye,
-  EyeOff,
-  Smartphone
-} from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Eye, EyeOff, Pencil, Plus, Smartphone, Trash2, UserCheck, UserX } from 'lucide-react';
 import axios from 'axios';
 import Select from '../components/AppSelect';
 import { useAuth } from '../App';
-import ReusableTable from '../components/ReusableTable';
+import ListPage, { StatusLabel } from '../components/ListPage';
 import { API_URL } from '../config';
-import { showAlert, showToast } from '../utils/alerts';
+import { showAlert, showConfirm, showToast } from '../utils/alerts';
+import { activeText, customerFilter, userStats } from '../utils/loginUsers';
 import { isLoginEmailTaken } from '../utils/validation';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import '../tickets.css';
 
-const ActionMenu = ({ row, handleToggleStatus, handleDelete, openEditModal, checkPermission }) => {
-  const [open, setOpen] = useState(false);
-  const [coords, setCoords] = useState({ top: 0, left: 0 });
-  const buttonRef = useRef(null);
-
-  const toggleMenu = (e) => {
-    e.stopPropagation();
-    if (!open && buttonRef.current) {
-      const rect = buttonRef.current.getBoundingClientRect();
-      setCoords({
-        top: rect.bottom + window.scrollY + 4,
-        left: rect.right + window.scrollX - 220
-      });
-    }
-    setOpen(!open);
-  };
-
-  return (
-    <div className="position-relative">
-      <button
-        ref={buttonRef}
-        className="btn btn-sm btn-action-icon p-2 rounded-3 hover-lift d-flex align-items-center justify-content-center"
-        style={{ width: '32px', height: '32px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}
-        onClick={toggleMenu}
-        title="More Actions"
-      >
-        <MoreVertical size={16} />
-      </button>
-
-      {open && createPortal(
-        <>
-          <div
-            className="position-fixed top-0 start-0 w-100 h-100"
-            style={{ zIndex: 9999 }}
-            onClick={(e) => { e.stopPropagation(); setOpen(false); }}
-          />
-          <div
-            className="position-absolute glass-card p-1 shadow-lg d-flex flex-column gap-1 fade-in"
-            style={{
-              top: coords.top + 'px',
-              left: coords.left + 'px',
-              zIndex: 10000,
-              width: '220px',
-              backgroundColor: 'var(--bg-secondary)',
-              borderRadius: '12px',
-              border: '1px solid var(--border-color)'
-            }}
-          >
-            {checkPermission('devices.edit') && (
-              <button
-                className="btn btn-sm text-start hover-bg-fade d-flex align-items-center gap-2 border-0 bg-transparent text-primary px-3 py-2 fw-semibold"
-                onClick={() => { setOpen(false); openEditModal(row); }}
-              >
-                <Edit2 size={14} /> Edit User
-              </button>
-            )}
-            {checkPermission('devices.edit') && (
-              <button
-                className={`btn btn-sm text-start hover-bg-fade d-flex align-items-center gap-2 border-0 bg-transparent px-3 py-2 fw-semibold ${row.is_active ? 'text-warning' : 'text-success'}`}
-                onClick={() => { setOpen(false); handleToggleStatus(row); }}
-              >
-                {row.is_active ? <UserX size={14} /> : <UserCheck size={14} />}
-                {row.is_active ? 'Deactivate' : 'Activate'}
-              </button>
-            )}
-            {checkPermission('devices.edit') && (
-              <button
-                className="btn btn-sm text-start hover-bg-fade d-flex align-items-center gap-2 border-0 bg-transparent text-danger px-3 py-2 fw-semibold"
-                onClick={() => { setOpen(false); handleDelete(row); }}
-              >
-                <Trash2 size={14} /> Delete User
-              </button>
-            )}
-          </div>
-        </>,
-        document.body
-      )}
-    </div>
-  );
-};
+const customerName = (user) => user.customer_name || 'Unknown';
 
 export default function DeviceAppLogins() {
   const { checkPermission, user } = useAuth();
+  const canEdit = checkPermission('devices.edit');
   const isCoordinator = user?.role === 'Admin';
   const seesNeeded = user?.role === 'Super Admin';
   const [users, setUsers] = useState([]);
   const [allCustomers, setCustomers] = useState([]);
   const [needed, setNeeded] = useState([]); // installation finished, no app login yet (Super Admin)
+  const [neededError, setNeededError] = useState('');
   // The customer list is limited to 100, so the customers above are added when missing
   const customers = [...allCustomers, ...needed.filter(n => !allCustomers.some(c => c.id === n.customer_id))
     .map(n => ({ id: n.customer_id, Name: n.customer_name, email_address: n.email_address }))];
   const [loading, setLoading] = useState(true);
-
-  // Filtering & Pagination
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCustomerId, setSelectedCustomerId] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
+  const [loadError, setLoadError] = useState('');
+  const [busyKey, setBusyKey] = useState(null); // user whose status is being changed or who is being deleted
 
   // Modals
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
-  const [confirmModal, setConfirmModal] = useState({ show: false, user: null });
 
   // Form States
   const [formData, setFormData] = useState({
@@ -159,11 +65,6 @@ export default function DeviceAppLogins() {
   const { guard: guardCreateForm } = useUnsavedChanges(formData, showCreateModal);
   const { guard: guardEditForm } = useUnsavedChanges(editFormData, showEditModal);
 
-  useEffect(() => {
-    fetchUsers();
-    fetchCustomers();
-  }, []);
-
   const fetchNeeded = async () => {
     if (!seesNeeded) return [];
     try {
@@ -171,10 +72,11 @@ export default function DeviceAppLogins() {
         headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` }
       });
       setNeeded(res.data || []);
+      setNeededError('');
       return res.data || [];
     } catch (err) {
       console.error(err);
-      setError('Failed to load the finished installations');
+      setNeededError('Failed to load the finished installations');
       return null;
     }
   };
@@ -185,56 +87,18 @@ export default function DeviceAppLogins() {
     window.dispatchEvent(new Event('tickets-changed'));
   };
 
-  const createFor = (customerId) => {
-    setFormData({ name: '', email: '', password: '', is_active: 1, customer_id: customerId, subscription_plan_id: '' });
-    fetchQuota(customerId);
-    setShowCreateModal(true);
-  };
-
-  // ?customer=… (from the notification) opens the form for that customer
-  const [searchParams, setSearchParams] = useSearchParams();
-  const wantedCustomer = searchParams.get('customer');
-  useEffect(() => {
-    let active = true;
-    fetchNeeded().then(list => {
-      if (!active || !list || !wantedCustomer) return;
-      setSearchParams({}, { replace: true });
-      if (list.some(n => n.customer_id === wantedCustomer)) createFor(wantedCustomer);
-      else if (seesNeeded) showToast('Already done', 'This customer already has an app login.', 'info');
-    });
-    return () => { active = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wantedCustomer]);
-
-  // The customer filter only lists customers that already have device app users
-  const filterCustomers = customers.filter(c => users.some(u => u.customer_id === c.id));
-
-  const filteredUsers = users.filter(u => {
-    const matchesSearch = (u.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (u.email || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (u.customer_name || '').toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCustomer = selectedCustomerId ? u.customer_id === selectedCustomerId : true;
-    return matchesSearch && matchesCustomer;
-  });
-
-  const totalPages = Math.ceil(filteredUsers.length / itemsPerPage);
-  const paginatedUsers = filteredUsers.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, selectedCustomerId]);
-
   const fetchUsers = async () => {
     try {
       const token = localStorage.getItem('portal_token');
       const res = await axios.get(`${API_URL}/device-app-logins`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      setUsers(res.data);
-      setLoading(false);
+      setUsers(res.data || []);
+      setLoadError('');
     } catch (err) {
       console.error(err);
-      setError('Failed to load device app users');
+      setLoadError('Failed to load device app users');
+    } finally {
       setLoading(false);
     }
   };
@@ -272,6 +136,32 @@ export default function DeviceAppLogins() {
       setQuotaLoading(false);
     }
   };
+
+  useEffect(() => {
+    fetchUsers();
+    fetchCustomers();
+  }, []);
+
+  const createFor = (customerId) => {
+    setFormData({ name: '', email: '', password: '', is_active: 1, customer_id: customerId, subscription_plan_id: '' });
+    fetchQuota(customerId);
+    setShowCreateModal(true);
+  };
+
+  // ?customer=… (from the notification) opens the form for that customer
+  const [searchParams, setSearchParams] = useSearchParams();
+  const wantedCustomer = searchParams.get('customer');
+  useEffect(() => {
+    let active = true;
+    fetchNeeded().then(list => {
+      if (!active || !list || !wantedCustomer) return;
+      setSearchParams({}, { replace: true });
+      if (list.some(n => n.customer_id === wantedCustomer)) createFor(wantedCustomer);
+      else if (seesNeeded) showToast('Already done', 'This customer already has an app login.', 'info');
+    });
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantedCustomer]);
 
   // Customer without an active subscription:
   //  - Admin may create the user anyway; a plan can optionally be activated with an active user
@@ -426,42 +316,41 @@ export default function DeviceAppLogins() {
     }
   };
 
-  const handleToggleStatus = async (user) => {
+  const handleToggleStatus = async (row) => {
+    setBusyKey(row.id);
     try {
       const token = localStorage.getItem('portal_token');
-      await axios.put(`${API_URL}/device-app-logins/${user.id}`, {
-        name: user.name,
-        email: user.email,
-        is_active: user.is_active ? 0 : 1,
-        customer_id: user.customer_id
+      await axios.put(`${API_URL}/device-app-logins/${row.id}`, {
+        name: row.name,
+        email: row.email,
+        is_active: row.is_active ? 0 : 1,
+        customer_id: row.customer_id
       }, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      fetchUsers();
+      await fetchUsers();
     } catch (err) {
       showAlert(err.response?.data?.error || 'Failed to change status');
+    } finally {
+      setBusyKey(null);
     }
   };
 
-  const handleDelete = (user) => {
-    setConfirmModal({ show: true, user });
-  };
-
-  const confirmDelete = async () => {
-    setSubmitLoading(true);
+  const handleDelete = async (row) => {
+    const { isConfirmed } = await showConfirm(`User ${row.name} will be deleted. This can't be undone.`);
+    if (!isConfirmed) return;
+    setBusyKey(row.id);
     try {
-      const token = localStorage.getItem('portal_token');
-      await axios.delete(`${API_URL}/device-app-logins/${confirmModal.user.id}`, {
-        headers: { Authorization: `Bearer ${token}` }
+      await axios.delete(`${API_URL}/device-app-logins/${row.id}`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` }
       });
-      fetchUsers();
+      await fetchUsers();
       loginsChanged();
-      setConfirmModal({ show: false, user: null });
+      showToast('User deleted', row.name, 'success');
     } catch (err) {
       showAlert(err.response?.data?.error || 'Failed to delete user');
-      setConfirmModal({ show: false, user: null });
     } finally {
-      setSubmitLoading(false);
+      setBusyKey(null);
     }
   };
 
@@ -478,38 +367,27 @@ export default function DeviceAppLogins() {
     setShowEditModal(true);
   };
 
-  const headers = ['Name', 'Email Address', 'Customer', 'Status'];
-
   const columns = [
-    'name',
-    'email',
-    (row) => row.customer_name || 'Unknown',
-    (row) => (
-      <span className={`badge-premium badge-premium-${row.is_active ? 'success' : 'danger'}`}>
-        {row.is_active ? 'Active' : 'Inactive'}
-      </span>
-    )
+    { label: 'Name', cell: u => u.name },
+    { label: 'Email Address', short: 'Email', wrap: true, cell: u => u.email },
+    { label: 'Customer', wrap: true, cell: customerName },
+    { label: 'Status', status: true, cell: u => <StatusLabel tone={u.is_active ? 'success' : ''}>{activeText(u)}</StatusLabel> }
   ];
+  const menu = (u) => [
+    { label: 'Edit User', icon: Pencil, run: () => openEditModal(u) },
+    u.is_active
+      ? { label: 'Deactivate', icon: UserX, run: () => handleToggleStatus(u) }
+      : { label: 'Activate', icon: UserCheck, tone: 'is-success', run: () => handleToggleStatus(u) },
+    { label: 'Delete User', icon: Trash2, tone: 'is-danger', run: () => handleDelete(u) }
+  ];
+  const file = {
+    name: 'Device_App_Logins',
+    columns: [{ label: 'Name', value: u => u.name }, { label: 'Email Address', value: u => u.email }, { label: 'Customer', value: customerName }, { label: 'Status', value: activeText }]
+  };
 
-  return (
-    <div className="py-2">
-      <div className="d-flex justify-content-between align-items-center mb-4">
-        <div>
-          <h2 className="fw-extrabold" style={{ letterSpacing: '-0.8px' }}>Device App Logins</h2>
-          <p className="text-muted" style={{ fontSize: '0.9rem' }}>Manage users who can log into the Device Application.</p>
-        </div>
-        {checkPermission('devices.edit') && (
-          <button className="btn btn-premium d-flex align-items-center gap-2" onClick={() => { setError(null); setShowCreateModal(true); }}>
-            <Plus size={18} />
-            <span>Create App User</span>
-          </button>
-        )}
-      </div>
-
-      {error && !showCreateModal && !showEditModal && (
-        <div className="alert alert-danger border-0 rounded-3 p-3 mb-4">{error}</div>
-      )}
-
+  const neededList = (
+    <>
+      {neededError && <div className="alert alert-danger border-0 rounded-3 p-3 mb-3" role="alert">{neededError}</div>}
       {needed.length > 0 && (
         <section className="tk-card mb-4" aria-label="Installation finished, app user needed">
           <div className="al-needed-head">
@@ -523,7 +401,7 @@ export default function DeviceAppLogins() {
                   <strong>{n.customer_name || '—'}</strong>
                   <small className="tk-muted d-block">{n.tickets}</small>
                 </div>
-                {checkPermission('devices.edit') && (
+                {canEdit && (
                   <button type="button" className="btn btn-outline-primary btn-sm text-nowrap" onClick={() => { setError(null); createFor(n.customer_id); }}>Create App User</button>
                 )}
               </li>
@@ -531,100 +409,30 @@ export default function DeviceAppLogins() {
           </ul>
         </section>
       )}
+    </>
+  );
 
-      <div className="d-flex flex-wrap gap-3 mb-4">
-        <div className="position-relative flex-grow-1" style={{ maxWidth: '400px' }}>
-          <Search size={18} className="position-absolute text-muted" style={{ left: '12px', top: '10px' }} />
-          <input
-            type="text"
-            className="form-control form-control-premium ps-5"
-            placeholder="Search by name, email or customer..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
-        <div className="position-relative" style={{ minWidth: '250px' }}>
-          <Select
-            options={[{ value: '', label: 'All Customers' }, ...filterCustomers.map(c => ({ value: c.id, label: c.Name }))]}
-            value={
-              selectedCustomerId
-                ? { value: selectedCustomerId, label: customers.find(c => c.id === selectedCustomerId)?.Name || 'Unknown' }
-                : { value: '', label: 'All Customers' }
-            }
-            onChange={(option) => setSelectedCustomerId(option ? option.value : '')}
-            isClearable={false}
-            placeholder="All Customers"
-            styles={{
-              control: (base) => ({
-                ...base,
-                background: 'var(--bg-primary)',
-                borderColor: 'var(--border-color)',
-                minHeight: '42px',
-                boxShadow: 'none',
-                '&:hover': { borderColor: 'var(--text-secondary)' }
-              }),
-              menu: (base) => ({
-                ...base,
-                background: 'var(--bg-secondary)',
-                border: '1px solid var(--border-color)',
-                boxShadow: '0 10px 30px rgba(0,0,0,0.1)',
-                zIndex: 1000
-              }),
-              option: (base, state) => ({
-                ...base,
-                backgroundColor: state.isFocused ? 'var(--bg-tertiary)' : 'transparent',
-                color: 'var(--text-primary)',
-                '&:active': { backgroundColor: 'var(--primary-color)' }
-              }),
-              singleValue: (base) => ({
-                ...base,
-                color: 'var(--text-primary)'
-              }),
-              input: (base) => ({
-                ...base,
-                color: 'var(--text-primary)'
-              })
-            }}
-          />
-        </div>
-      </div>
-
-      {/* User count for the current search / customer filter */}
-      {!loading && (() => {
-        const activeCount = filteredUsers.filter(u => u.is_active).length;
-        const inactiveCount = filteredUsers.length - activeCount;
-        return (
-          <div className="d-flex flex-wrap gap-3 mb-3 text-muted" style={{ fontSize: '0.9rem' }}>
-            <span>Total Users: <span className="fw-bold text-body">{filteredUsers.length}</span></span>
-            <span className="border-start ps-3">Active: <span className="fw-bold text-success">{activeCount}</span></span>
-            <span className="border-start ps-3">Inactive: <span className="fw-bold text-danger">{inactiveCount}</span></span>
-          </div>
-        );
-      })()}
-
-      <div className="row">
-        <div className="col-12 mb-4">
-          <ReusableTable
-            headers={headers}
-            data={paginatedUsers}
-            loading={loading}
-            columns={columns}
-            pagination={{ page: currentPage, pages: totalPages, total: filteredUsers.length, limit: itemsPerPage }}
-            onPageChange={setCurrentPage}
-            actions={(row) => (
-              <div className="d-flex justify-content-end pe-2">
-                <ActionMenu
-                  row={row}
-                  handleToggleStatus={handleToggleStatus}
-                  handleDelete={handleDelete}
-                  openEditModal={openEditModal}
-                  checkPermission={checkPermission}
-                />
-              </div>
-            )}
-          />
-        </div>
-      </div>
+  return (
+    <>
+      <ListPage
+        icon={Smartphone}
+        title="Device App Logins"
+        text="Manage users who can log into the Device Application."
+        action={canEdit && <button type="button" className="btn btn-primary" onClick={() => { setError(null); setShowCreateModal(true); }}><Plus size={18} /> Create App User</button>}
+        notice={neededList}
+        noun="users"
+        rows={users}
+        loading={loading}
+        error={loadError}
+        onRetry={fetchUsers}
+        search={{ placeholder: 'Search by name, email or customer...', fields: u => [u.name, u.email, customerName(u)] }}
+        filters={[customerFilter(users, u => u.customer_id, customerName)]}
+        stats={userStats}
+        columns={columns}
+        menu={canEdit ? menu : undefined}
+        busyKey={busyKey}
+        file={file}
+      />
 
       {/* Modal - Create User */}
       {showCreateModal && createPortal(
@@ -882,38 +690,6 @@ export default function DeviceAppLogins() {
         </div>,
         document.body
       )}
-
-      {/* Modal - Confirm Delete */}
-      {confirmModal.show && createPortal(
-        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1050 }}>
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content border-0 rounded-4 shadow modal-content-premium">
-              <div className="modal-body p-4 text-center">
-                <div className="mb-3 d-flex justify-content-center">
-                  <div className="bg-danger bg-opacity-10 text-danger p-3 rounded-circle">
-                    <Trash2 size={32} />
-                  </div>
-                </div>
-                <h4 className="fw-bold mb-2">Delete User</h4>
-                <p className="text-muted mb-4">
-                  Are you sure you want to delete user <strong>{confirmModal.user?.name}</strong>?<br />This action cannot be undone.
-                </p>
-                <div className="d-flex justify-content-center gap-3">
-                  <button type="button" className="btn btn-light px-4" onClick={() => setConfirmModal({ show: false, user: null })} disabled={submitLoading}>
-                    Cancel
-                  </button>
-                  <button type="button" className="btn btn-danger px-4" onClick={confirmDelete} disabled={submitLoading}>
-                    {submitLoading ? (
-                      <><span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Deleting...</>
-                    ) : 'Delete'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-    </div>
+    </>
   );
 }
