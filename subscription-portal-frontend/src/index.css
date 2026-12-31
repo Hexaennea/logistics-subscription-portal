@@ -1574,3 +1574,29 @@ input, textarea { caret-color: var(--primary); }
 
 /* Edge adds its own eye to password boxes: hidden where our show/hide button follows the box */
 input:has(~ button)::-ms-reveal { display: none; }
+
+/* ---- STAFF tables (Sales, Admin, Technicians) ----
+   They follow the width of their own box, so an open sidebar counts too: tighter columns first, then one card per person */
+.staff-list { container-type: inline-size; }
+@container (max-width: 1100px) {
+  .staff-list .table > * > tr > * { padding-inline: 0.45rem !important; }
+}
+@container (max-width: 940px) {
+  .staff-list .table { display: block; overflow: visible; }
+  .staff-list .table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .staff-list .table > tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 0.75rem; }
+  .staff-list .table > tbody > tr { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; padding: 0.5rem 0.4rem; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-secondary); }
+  .staff-list .table > tbody > tr > td { flex: 1 1 22%; order: 4; padding: 0.4rem 0.6rem !important; border: 0; background: transparent !important; box-shadow: none !important; text-align: left !important; white-space: nowrap; }
+  .staff-list .table td[data-label]::before { content: attr(data-label); display: block; color: var(--text-tertiary); font-size: 0.72rem; }
+  .staff-list .table > tbody > tr > .staff-name { flex: 1 1 calc(100% - 64px); order: 1; min-width: 0 !important; white-space: normal; overflow-wrap: anywhere; }
+  .staff-list .table > tbody > tr > .staff-status { flex: none; order: 3; margin-left: auto; }
+  .staff-list .table > tbody > tr > .staff-menu { flex: none; order: 2; }
+  .staff-list .table > tbody > tr > .staff-line { display: flex; flex-basis: calc(100% - 90px); order: 3; align-items: center; gap: 0.5rem; }
+}
+@media (max-width: 768px) {
+  .staff-list .btn-action-icon { min-width: 44px; }
+}
+@media (max-width: 576px) {
+  .staff-tools > div { flex-basis: 100%; max-width: none !important; }
+  .staff-tools > select { flex: 1 1 0; min-width: 0; max-width: none !important; }
+}

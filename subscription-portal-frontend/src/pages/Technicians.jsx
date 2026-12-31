@@ -7,6 +7,7 @@ import { useAuth } from '../App';
 import SkeletonLoader from '../components/SkeletonLoader';
 import AddTechnicianModal from '../components/AddTechnicianModal';
 import Availability from '../components/Availability';
+import StaffActions from '../components/StaffActions';
 import { showToast } from '../utils/alerts';
 import { TICKET_COUNTS as COUNTS, countTickets, isOnline, openTickets as workload } from '../utils/technicians';
 
@@ -48,6 +49,8 @@ export default function Technicians() {
     }
   }, []);
   useEffect(() => { load(); }, [load]);
+  const change = (id, changes) => setTechnicians(prev => prev.map(t => (t.id === id ? { ...t, ...changes } : t)));
+  const canManage = checkPermission('users.invite') || checkPermission('users.status');
 
   if (loading) return <SkeletonLoader type="page" rows={6} cols={6} />;
 
@@ -71,8 +74,8 @@ export default function Technicians() {
         )}
       </div>
 
-      <div className="glass-card rounded-4 border p-4">
-        <div className="d-flex flex-wrap gap-3 mb-4">
+      <div className="glass-card rounded-4 border p-3 p-md-4">
+        <div className="staff-tools d-flex flex-wrap gap-3 mb-4">
           <div className="flex-grow-1 position-relative" style={{ maxWidth: '400px' }}>
             <Search className="position-absolute top-50 translate-middle-y text-muted" size={18} style={{ left: '15px' }} />
             <input className="form-control form-control-premium ps-5" placeholder="Name or email" aria-label="Search technicians" value={search} onChange={e => setSearch(e.target.value)} />
@@ -95,21 +98,23 @@ export default function Technicians() {
         ) : rows.length === 0 ? (
           <div className="text-center py-4 text-muted">No technicians found</div>
         ) : (
-          <div className="table-responsive">
+          <div className="table-responsive staff-list">
             <table className="table table-hover align-middle mb-0">
               <thead><tr>
                 <th className="py-3 px-3">Name</th>
                 <th className="py-3 px-3">Availability</th>
                 {COUNTS.map(c => <th key={c.key} className="py-3 px-3 text-end">{c.label}</th>)}
                 <th className="py-3 px-3">Status</th>
+                {canManage && <th className="py-3 px-3 text-end">Actions</th>}
               </tr></thead>
               <tbody>
                 {rows.map(t => (
                   <tr key={t.id} style={{ opacity: t.is_active ? 1 : 0.6 }}>
-                    <td className="px-3 py-3"><div className="fw-semibold">{t.name}</div><div className="small text-muted text-break">{t.email}</div></td>
-                    <td className="px-3 py-3"><Availability technician={t} /></td>
-                    {COUNTS.map(c => <td key={c.key} className="px-3 py-3 text-end">{t[c.key]}</td>)}
-                    <td className="px-3 py-3"><span className={`badge rounded-pill ${t.is_active ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}`}>{t.is_active ? 'Active' : 'Inactive'}</span></td>
+                    <td className="staff-name px-3 py-3"><div className="fw-semibold">{t.name}</div><div className="small text-muted text-break">{t.email}</div></td>
+                    <td className="staff-line px-3 py-3" data-label="Availability"><Availability technician={t} /></td>
+                    {COUNTS.map(c => <td key={c.key} data-label={c.label} className="px-3 py-3 text-end">{t[c.key]}</td>)}
+                    <td className="staff-status px-3 py-3"><span className={`badge rounded-pill ${t.is_active ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}`}>{t.is_active ? 'Active' : 'Inactive'}</span></td>
+                    {canManage && <td className="staff-menu px-3 py-3 text-end"><StaffActions person={t} staff={technicians} onChanged={change} /></td>}
                   </tr>
                 ))}
               </tbody>

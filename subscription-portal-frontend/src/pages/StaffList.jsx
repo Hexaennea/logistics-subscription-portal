@@ -5,6 +5,7 @@ import { Search, ShoppingCart, UserPlus, UserRoundCheck } from 'lucide-react';
 import { API_URL } from '../config';
 import { useAuth } from '../App';
 import SkeletonLoader from '../components/SkeletonLoader';
+import StaffActions from '../components/StaffActions';
 import { TICKET_COUNTS, countTickets, openTickets } from '../utils/technicians';
 
 const get = async (path) => (await axios.get(`${API_URL}${path}`, { headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` } })).data || [];
@@ -67,6 +68,8 @@ export default function StaffList({ kind }) {
     }
   }, [loadStaff]);
   useEffect(() => { load(); }, [load]);
+  const change = (id, changes) => setStaff(prev => prev.map(s => (s.id === id ? { ...s, ...changes } : s)));
+  const canManage = checkPermission('users.invite') || checkPermission('users.status');
 
   if (loading) return <SkeletonLoader type="page" rows={6} cols={6} />;
 
@@ -83,8 +86,8 @@ export default function StaffList({ kind }) {
         {checkPermission('users.invite') && <Link to="/users" className="btn btn-primary d-flex align-items-center gap-2"><UserPlus size={16} /> {add}</Link>}
       </div>
 
-      <div className="glass-card rounded-4 border p-4">
-        <div className="d-flex flex-wrap gap-3 mb-4">
+      <div className="glass-card rounded-4 border p-3 p-md-4">
+        <div className="staff-tools d-flex flex-wrap gap-3 mb-4">
           <div className="flex-grow-1 position-relative" style={{ maxWidth: '400px' }}>
             <Search className="position-absolute top-50 translate-middle-y text-muted" size={18} style={{ left: '15px' }} />
             <input className="form-control form-control-premium ps-5" placeholder="Name, email or phone" aria-label={`Search ${title}`} value={search} onChange={e => setSearch(e.target.value)} />
@@ -102,21 +105,23 @@ export default function StaffList({ kind }) {
         ) : rows.length === 0 ? (
           <div className="text-center py-4 text-muted">{empty}</div>
         ) : (
-          <div className="table-responsive">
+          <div className="table-responsive staff-list">
             <table className="table table-hover align-middle mb-0">
               <thead><tr>
                 <th className="py-3 px-3" style={{ minWidth: 190 }}>Name</th>
                 <th className="py-3 px-3">Phone</th>
                 {columns.map(c => <th key={c.key} className="py-3 px-3 text-end text-nowrap">{c.label}</th>)}
                 <th className="py-3 px-3">Status</th>
+                {canManage && <th className="py-3 px-3 text-end">Actions</th>}
               </tr></thead>
               <tbody>
                 {rows.map(s => (
                   <tr key={s.id} style={{ opacity: s.is_active ? 1 : 0.6 }}>
-                    <td className="px-3 py-3"><div className="fw-semibold">{s.name}</div><div className="small text-muted text-break">{s.email}</div>{showRole && <div className="small text-muted">{s.role}</div>}</td>
-                    <td className="px-3 py-3 text-nowrap">{s.mobile_number || '—'}</td>
-                    {columns.map(c => <td key={c.key} className="px-3 py-3 text-end text-nowrap">{c.format ? c.format(s[c.key]) : s[c.key]}</td>)}
-                    <td className="px-3 py-3"><span className={`badge rounded-pill ${s.is_active ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}`}>{s.is_active ? 'Active' : 'Inactive'}</span></td>
+                    <td className="staff-name px-3 py-3"><div className="fw-semibold">{s.name}</div><div className="small text-muted text-break">{s.email}</div>{showRole && <div className="small text-muted">{s.role}</div>}</td>
+                    <td className="staff-line px-3 py-3 text-nowrap" data-label="Phone">{s.mobile_number || '—'}</td>
+                    {columns.map(c => <td key={c.key} data-label={c.label} className="px-3 py-3 text-end text-nowrap">{c.format ? c.format(s[c.key]) : s[c.key]}</td>)}
+                    <td className="staff-status px-3 py-3"><span className={`badge rounded-pill ${s.is_active ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'}`}>{s.is_active ? 'Active' : 'Inactive'}</span></td>
+                    {canManage && <td className="staff-menu px-3 py-3 text-end"><StaffActions person={s} staff={staff} onChanged={change} /></td>}
                   </tr>
                 ))}
               </tbody>
