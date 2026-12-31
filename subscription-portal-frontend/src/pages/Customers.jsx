@@ -1,25 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { Dropdown } from 'react-bootstrap';
 import {
-  Users,
-  Search,
-  Eye,
-  MapPin,
-  TrendingUp,
-  Info,
-  Plus,
-  CheckCircle2,
-  AlertCircle,
-  Pencil,
-  EyeOff
+  AlertCircle, BarChart3, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Clock, Download, Eye, EyeOff, Info, MoreVertical, Pencil, Plus, Search, Trash2, Users
 } from 'lucide-react';
 import axios from 'axios';
 import { useAuth } from '../App';
-import ReusableTable from '../components/ReusableTable';
-import StatCard from '../components/StatCard';
+import CustomerReport from '../components/CustomerReport';
 import { API_URL } from '../config';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import SkeletonLoader from '../components/SkeletonLoader';
+import { showAlert as showMessage, showConfirm, showToast } from '../utils/alerts';
+import exportCsv from '../utils/exportCsv';
+import { STATUS_FILTERS, addedThisMonth, isActive, pageButtons, planName, savedDate, statusLabel } from '../utils/customers';
+import '../technician.css';
+
+const PAGE_SIZE = 20;
 
 // GSTIN: 2-digit state code + 10-char PAN + entity number + 'Z' + checksum, e.g. 07AAAAA1111A1Z1
 const GSTIN_PATTERN = '[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]';
@@ -44,11 +40,12 @@ export default function Customers() {
   const [billingError, setBillingError] = useState(null);
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [total, setTotal] = useState(0);
+  const [loadError, setLoadError] = useState('');
   const [page, setPage] = useState(1);
-  const [limit] = useState(10);
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState(''); // active, expired, expiring, free, suspended
+  const [view, setView] = useState({ search: '', status: '', plan: '' });
+  const choose = (field, value) => { setView(prev => ({ ...prev, [field]: value })); setPage(1); };
+  const [reportFor, setReportFor] = useState(null); // customer whose usage report is open
+  const [deletingId, setDeletingId] = useState(null);
 
   // Profile modal state
   const [showProfile, setShowProfile] = useState(false);
@@ -230,55 +227,57 @@ export default function Customers() {
         await axios.post(`${API_URL}/customers`, payload, {
           headers: { Authorization: `Bearer ${token}` }
         });
-        showAlert('Customer onboarded successfully!', 'success');
+        showAlert('Customer added successfully!', 'success');
       }
 
       setShowCreateModal(false);
       resetForm();
       setEditMode(false);
       setEditCustomerId(null);
-      fetchCustomers(true);
+      fetchCustomers();
     } catch (err) {
       console.error(err);
-      showAlert(err.response?.data?.message || `Failed to ${editMode ? 'update' : 'onboard'} customer.`, 'danger');
+      showAlert(err.response?.data?.message || `Failed to ${editMode ? 'update' : 'add'} customer.`, 'danger');
     } finally {
       setOnboarding(false);
     }
   };
 
-  useEffect(() => {
-    fetchCustomers();
-  }, [page, status]);
-
-  const fetchCustomers = async (isSearchTrigger = false) => {
-    setLoading(true);
+  // Every customer is loaded once, so search, filters and totals work on the full list
+  const fetchCustomers = async () => {
     try {
-      const token = localStorage.getItem('portal_token');
-      const activePage = isSearchTrigger ? 1 : page;
-      if (isSearchTrigger) setPage(1);
-
       const res = await axios.get(`${API_URL}/customers`, {
-        headers: { Authorization: `Bearer ${token}` },
-        params: {
-          search,
-          status,
-          page: activePage,
-          limit
-        }
+        headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` },
+        params: { limit: 1000 }
       });
-      setCustomers(res.data.data);
-      setTotal(res.data.pagination.total);
-      setLoading(false);
+      setCustomers(res.data.data || []);
+      setLoadError('');
     } catch (err) {
-      console.error(err);
-      showAlert('Failed to load customer list.', 'danger');
+      setLoadError(err.response?.data?.message || 'Failed to load customer list.');
+    } finally {
       setLoading(false);
     }
   };
 
-  const handleSearchKeyPress = (e) => {
-    if (e.key === 'Enter') {
-      fetchCustomers(true);
+  useEffect(() => {
+    fetchCustomers();
+  }, []);
+
+  // The server refuses when anything is saved for the customer, and says what
+  const handleDelete = async (row) => {
+    const { isConfirmed } = await showConfirm(`${row.Name} will be deleted permanently. This can't be undone.`);
+    if (!isConfirmed) return;
+    setDeletingId(row.id);
+    try {
+      await axios.delete(`${API_URL}/customers/${encodeURIComponent(row.id)}`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` }
+      });
+      setCustomers(prev => prev.filter(c => c.id !== row.id));
+      showToast('Customer deleted', row.Name, 'success');
+    } catch (err) {
+      showMessage(err.response?.data?.message || 'Failed to delete the customer. Please try again.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -309,25 +308,40 @@ export default function Customers() {
   const formatAmount = (value) => `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
   const formatDate = (value) => (value ? new Date(value).toLocaleDateString('en-IN') : '-');
 
-  const headers = ['Company Name', 'GSTIN', 'Email Address', 'Contact No'];
-
-  const columns = [
-    'Name',
-    (row) => row.gstin || <span className="text-muted fst-italic">Not Provided</span>,
-    'email_address',
-    (row) => row.mobile_number || '-'
+  const term = view.search.trim().toLowerCase();
+  const rows = customers
+    .filter(STATUS_FILTERS.find(s => s.value === view.status).match)
+    .filter(c => !view.plan || planName(c) === view.plan)
+    .filter(c => !term || [c.Name, c.id, c.gstin, c.email_address, c.mobile_number].some(v => String(v || '').toLowerCase().includes(term)));
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const current = Math.min(page, pages);
+  const start = (current - 1) * PAGE_SIZE;
+  const shown = rows.slice(start, start + PAGE_SIZE);
+  const plans = [...new Set(customers.map(planName))].sort((a, b) => a.localeCompare(b));
+  const active = customers.filter(isActive).length;
+  const stats = [
+    { label: 'Total', more: ' Customers', value: customers.length, icon: Users, tone: 'primary' },
+    { label: 'Active', more: ' Customers', value: active, icon: CheckCircle2, tone: 'success' },
+    { label: 'Inactive', more: ' Customers', value: customers.length - active, icon: Clock, tone: 'warning' },
+    { label: 'This Month', value: customers.filter(addedThisMonth).length, icon: CalendarDays, tone: 'info' }
   ];
+  const canEdit = checkPermission('customers.create');
+
+  const download = () => exportCsv('Customers', [
+    { label: 'Company Name', value: c => c.Name }, { label: 'Customer ID', value: c => c.id }, { label: 'GSTIN', value: c => c.gstin },
+    { label: 'Email Address', value: c => c.email_address }, { label: 'Contact No', value: c => c.mobile_number }, { label: 'Plan', value: planName },
+    { label: 'Status', value: statusLabel }, { label: 'Added On', value: c => savedDate(c.created_at) }
+  ], rows);
 
   return (
-    <div className="py-2">
-      <div className="d-flex justify-content-between align-items-center mb-4">
-        <div>
-          <h2 className="fw-extrabold" style={{ letterSpacing: '-0.8px' }}>Customers</h2>
-          <p className="text-muted" style={{ fontSize: '0.9rem' }}>Monitor client statuses, e-way/GST usage metrics, and historical logs.</p>
-        </div>
-        {checkPermission('customers.create') && (
+    <div className="staff-page">
+      <header className="staff-head customer-head">
+        <span className="staff-head-icon"><Users size={26} /></span>
+        <div><h2>Customers</h2><p>Monitor client statuses, e-way/GST usage metrics, and historical logs.</p></div>
+        {canEdit && (
           <button
-            className="btn btn-premium d-flex align-items-center gap-2 px-4 py-2 hover-lift"
+            type="button"
+            className="btn btn-primary"
             onClick={() => {
               resetForm();
               setEditMode(false);
@@ -335,83 +349,92 @@ export default function Customers() {
               setShowCreateModal(true);
             }}
           >
-            <Plus size={18} />
-            <span>Onboard Customer</span>
+            <Plus size={18} /> Add Customer
           </button>
         )}
-      </div>
+      </header>
 
-      {/* Filters Bar */}
-      <div className="glass-card mb-4 p-3 d-flex flex-column flex-md-row gap-3 justify-content-between align-items-center">
-        <div className="position-relative w-100 style-search-container" style={{ maxWidth: '400px' }}>
-          <Search
-            className="position-absolute text-muted"
-            size={18}
-            style={{ left: '12px', top: '50%', transform: 'translateY(-50%)' }}
-          />
-          <input
-            type="text"
-            className="form-control form-control-premium ps-5"
-            placeholder="Search company, ID, email, or GSTIN... (Press Enter)"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyPress={handleSearchKeyPress}
-          />
+      {loading ? <SkeletonLoader type="page" rows={6} cols={6} /> : loadError ? (
+        <div className="glass-card text-center py-5" role="alert">
+          <p className="text-danger">{loadError}</p>
+          <button type="button" className="btn btn-outline-secondary btn-sm" onClick={fetchCustomers}>Try again</button>
         </div>
+      ) : (
+        <>
+          <div className="customer-bar">
+            <div className="staff-tools">
+              <div className="staff-search">
+                <Search className="tech-search-icon" size={18} />
+                <input className="form-control form-control-premium" placeholder="Search company name, ID, email or GSTIN..." aria-label="Search customers" value={view.search} onChange={e => choose('search', e.target.value)} />
+              </div>
+              <select className="form-select form-control-premium" aria-label="Status" value={view.status} onChange={e => choose('status', e.target.value)}>
+                {STATUS_FILTERS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+              </select>
+              <select className="form-select form-control-premium" aria-label="Plan" value={view.plan} onChange={e => choose('plan', e.target.value)}>
+                <option value="">All Plans</option>
+                {plans.map(plan => <option key={plan} value={plan}>{plan}</option>)}
+              </select>
+              <dl className="customer-stats">
+                {stats.map(({ label, more, value, icon: Icon, tone }) => (
+                  <div key={label} className={tone}><Icon size={20} /><div><dt>{label}{more && <span>{more}</span>}</dt><dd>{value.toLocaleString('en-IN')}</dd></div></div>
+                ))}
+              </dl>
+              <button type="button" title="Export" aria-label="Export" className="btn staff-export" disabled={rows.length === 0} onClick={download}><Download size={17} /> <span>Export</span></button>
+            </div>
+          </div>
 
-        <div className="d-flex gap-3 w-100 justify-content-md-end style-filters-right" style={{ maxWidth: '500px' }}>
-          <select
-            className="form-select form-control-premium"
-            value={status}
-            onChange={(e) => { setStatus(e.target.value); setPage(1); }}
-            style={{ maxWidth: '200px' }}
-          >
-            <option value="">All Statuses</option>
-            <option value="active">Active Plan</option>
-            <option value="expiring">Expiring Soon (7d)</option>
-            <option value="expired">Expired</option>
-            <option value="free">Free / Inactive</option>
-            <option value="suspended">Suspended</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Customers Table */}
-      <ReusableTable
-        headers={headers}
-        data={customers}
-        loading={loading}
-        columns={columns}
-        pagination={{
-          total,
-          page,
-          limit,
-          pages: Math.ceil(total / limit)
-        }}
-        onPageChange={setPage}
-        actions={(row) => (
-          <div className="d-flex gap-2 justify-content-center">
-            <button
-              className="btn btn-sm btn-outline-secondary p-2 rounded-3 hover-lift d-flex align-items-center justify-content-center"
-              style={{ width: '36px', height: '36px', borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
-              onClick={() => handleViewProfile(row)}
-              title="View Details"
-            >
-              <Eye size={16} />
-            </button>
-            {checkPermission('customers.create') && (
-              <button
-                className="btn btn-sm btn-outline-primary p-2 rounded-3 hover-lift d-flex align-items-center justify-content-center"
-                style={{ width: '36px', height: '36px', borderColor: 'var(--border-color)', color: 'var(--primary)' }}
-                onClick={() => handleEditClick(row)}
-                title="Edit Customer"
-              >
-                <Pencil size={16} />
-              </button>
+          <div className="glass-card staff-card">
+            {rows.length === 0 ? (
+              <div className="text-center py-5 text-muted">{customers.length === 0 ? 'No customers added yet' : 'No customers match'}</div>
+            ) : (
+              <>
+                <div className="table-responsive staff-list customer-list">
+                  <table className="table align-middle mb-0">
+                    <thead><tr><th>Company Name</th><th>GSTIN</th><th>Email Address</th><th>Contact No</th><th className="staff-status">Status</th><th className="text-end">Actions</th></tr></thead>
+                    <tbody>
+                      {shown.map(c => (
+                        <tr key={c.id}>
+                          <td className="staff-name"><strong>{c.Name}</strong></td>
+                          <td className="customer-line" data-label="GSTIN"><span className={`customer-gstin ${c.gstin ? '' : 'is-empty'}`}>{c.gstin || 'Not Provided'}</span></td>
+                          <td className="customer-line customer-email" data-label="Email">{c.email_address || '—'}</td>
+                          <td className="customer-line" data-label="Contact">{c.mobile_number || '—'}</td>
+                          <td className="staff-status customer-line" data-label="Status"><span className={`tech-status ${isActive(c) ? 'success' : ''}`}>{statusLabel(c)}</span></td>
+                          <td className="staff-menu">
+                              <Dropdown align="end">
+                                <Dropdown.Toggle as="button" type="button" bsPrefix="staff-dots" disabled={deletingId === c.id} aria-label={`More actions for ${c.Name}`}>{deletingId === c.id ? <span className="spinner-border spinner-border-sm" role="status" aria-label="Deleting" /> : <MoreVertical size={17} />}</Dropdown.Toggle>
+                                {createPortal( // outside the table, which would cut it off
+                                  <Dropdown.Menu className="staff-actions">
+                                    <Dropdown.Item as="button" type="button" onClick={() => handleViewProfile(c)}><Eye size={17} /> View Details</Dropdown.Item>
+                                    {canEdit && <Dropdown.Item as="button" type="button" onClick={() => handleEditClick(c)}><Pencil size={17} /> Edit Customer</Dropdown.Item>}
+                                    <Dropdown.Item as="button" type="button" onClick={() => setReportFor(c)}><BarChart3 size={17} /> View Reports</Dropdown.Item>
+                                    {isSuperAdmin && <Dropdown.Item as="button" type="button" className="is-danger" onClick={() => handleDelete(c)}><Trash2 size={17} /> Delete Customer</Dropdown.Item>}
+                                  </Dropdown.Menu>,
+                                  document.body
+                                )}
+                              </Dropdown>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <footer className="staff-foot">
+                  <span>Showing {start + 1} – {start + shown.length} of {rows.length} records</span>
+                  <nav aria-label="Pages">
+                    <button type="button" disabled={current === 1} onClick={() => setPage(current - 1)} aria-label="Previous page"><ChevronLeft size={17} /></button>
+                    {pageButtons(current, pages).map((n, i) => (n === null ? <span key={`gap-${i}`}>…</span> : (
+                      <button key={n} type="button" className={n === current ? 'active' : ''} aria-current={n === current ? 'page' : undefined} onClick={() => setPage(n)}>{n}</button>
+                    )))}
+                    <button type="button" disabled={current === pages} onClick={() => setPage(current + 1)} aria-label="Next page"><ChevronRight size={17} /></button>
+                  </nav>
+                </footer>
+              </>
             )}
           </div>
-        )}
-      />
+        </>
+      )}
+
+      {reportFor && <CustomerReport customer={reportFor} onClose={() => setReportFor(null)} />}
 
       {/* Drawer - Profile Detail View (Exposed on the Right) */}
       {/* Drawer - Profile Detail View (Exposed on the Right) */}
@@ -661,7 +684,7 @@ export default function Customers() {
           <div className="modal-dialog modal-lg modal-dialog-centered">
             <div className="modal-content border-0 rounded-4 shadow modal-content-premium">
               <div className="modal-header border-bottom py-3">
-                <h5 className="modal-title fw-extrabold">{editMode ? 'Edit Customer Details' : 'Onboard New Customer'}</h5>
+                <h5 className="modal-title fw-extrabold">{editMode ? 'Edit Customer Details' : 'Add New Customer'}</h5>
                 <button type="button" className="btn-close" onClick={() => guardCustomerForm(() => { setShowCreateModal(false); resetForm(); setEditMode(false); setEditCustomerId(null); })}></button>
               </div>
               <form onSubmit={handleOnboardSubmit} autoComplete="off">
@@ -1020,7 +1043,7 @@ export default function Customers() {
                 <div className="modal-footer border-top py-3">
                   <button type="button" className="btn btn-secondary px-4" onClick={() => guardCustomerForm(() => { setShowCreateModal(false); resetForm(); setEditMode(false); setEditCustomerId(null); })} disabled={onboarding}>Cancel</button>
                   <button type="submit" className="btn-premium px-4" disabled={onboarding || modalLoading}>
-                    {onboarding ? <><span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>{editMode ? 'Saving...' : 'Onboarding...'}</> : (editMode ? 'Save Changes' : 'Onboard Customer')}
+                    {onboarding ? <><span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>{editMode ? 'Saving...' : 'Adding...'}</> : (editMode ? 'Save Changes' : 'Add Customer')}
                   </button>
                 </div>
               </form>
