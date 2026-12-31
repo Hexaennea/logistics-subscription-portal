@@ -72,7 +72,7 @@ export default function Purchases() {
     setLoading(true);
     try {
       const get = (path, params) => axios.get(`${API_URL}${path}`, { params, headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` } });
-      const [plansRes, customersRes, salesRes] = await Promise.all([get('/plans'), get('/customers', { limit: 100 }), get('/reports/sales')]);
+      const [plansRes, customersRes, salesRes] = await Promise.all([get('/plans'), get('/customers', { limit: 1000 }), get('/reports/sales')]);
       setPlans(plansRes.data);
       setCustomers(customersRes.data.data); // the form lists the ones that fit the chosen plan
       setPurchases(withStatus(salesRes.data));

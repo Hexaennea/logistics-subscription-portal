@@ -8,6 +8,7 @@ import TicketStatusBadge from '../components/TicketStatusBadge';
 import SkeletonLoader from '../components/SkeletonLoader';
 import { buildSteps, errorMessage } from './technician/jobHelpers';
 import { statusOf, TYPES, typeOf } from '../utils/tickets';
+import { dbTime } from '../utils/savedTime';
 import '../tickets.css';
 
 const get = async (path) => (await axios.get(`${API_URL}${path}`, { headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` } })).data;
@@ -56,7 +57,7 @@ function Review({ job, onDecided }) {
           <dl className="tp-details">
             <Detail label="Job type">{TYPES[type]}</Detail>
             <Detail label="Technician">{job.technician_name}</Detail>
-            <Detail label="Submitted">{submitted && formatTime(submitted.created_at)}</Detail>
+            <Detail label="Submitted">{submitted && formatTime(dbTime(submitted.created_at))}</Detail>
             <Detail label="Due date">{job.eta && formatTime(job.eta)}</Detail>
             <Detail label="Devices" wide>{devices.map(d => <span key={d.id} className="d-block">{d.device_name}{(d.imei || d.mac_id) && <span className="tk-muted"> · {d.imei || d.mac_id}</span>}</span>)}</Detail>
             {job.step_checklist?.service_lines.length > 0 && <Detail label="Issue" wide>{job.step_checklist.service_lines.join(', ')}</Detail>}

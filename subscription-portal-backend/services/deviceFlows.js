@@ -28,8 +28,8 @@ async function saveFlowStepProgress(projectDeviceId, stepId, { completed, remark
     );
 
     if (existing.length > 0) {
-        let q = `UPDATE project_device_flow_progress SET completed = ?, completed_at = ${completed ? 'CURRENT_TIMESTAMP' : 'NULL'}`;
-        const params = [completed ? 1 : 0];
+        let q = `UPDATE project_device_flow_progress SET completed = ?, completed_at = ?`;
+        const params = [completed ? 1 : 0, completed ? new Date() : null]; // same clock as the insert below
         if (remarks !== undefined) { q += ", remarks = ?"; params.push(remarks); }
         if (fileUrl) { q += ", uploaded_file_url = ?"; params.push(fileUrl); }
         q += " WHERE id = ?";

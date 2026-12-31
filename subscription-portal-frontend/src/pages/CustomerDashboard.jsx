@@ -5,6 +5,7 @@ import { Search, ChevronDown, ChevronRight, RefreshCw, Users, FileText, IndianRu
 import { API_URL } from '../config';
 import { TablePagination } from '../components/ReusableTable';
 import SkeletonLoader from '../components/SkeletonLoader';
+import { indiaTime } from '../utils/savedTime';
 
 const DEVICE_ITEM_TYPES = ['device', 'sim', 'hardware', 'attachment', 'product', 'camera', 'tracker', 'sensor', 'controller'];
 const INSTALLED_PROJECT_STATUSES = ['Approved', 'Completed'];
@@ -274,10 +275,10 @@ export default function CustomerDashboard() {
           [d.device_name || '—', 'fw-semibold'],
           [d.imei_number || d.sim_number || '—'],
           [d.truck_number || '—'],
-          [formatDate(d.installed_at)],
+          [formatDate(d.installed_at && indiaTime(d.installed_at))],
           [d.project?.technician_name || '—'],
           [<span className={`badge ${d.installed ? 'bg-success' : 'bg-warning text-dark'}`}>{d.installed ? 'Installed' : (d.project?.status || 'Pending')}</span>],
-          [formatDate(d.expires_at)]
+          [formatDate(d.expires_at && indiaTime(d.expires_at))]
         ], 'No devices assigned to this customer yet.')}
       </div>
       <div className="col-12 col-xl-4">

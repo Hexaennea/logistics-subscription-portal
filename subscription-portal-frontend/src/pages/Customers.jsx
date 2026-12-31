@@ -12,6 +12,7 @@ import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import SkeletonLoader from '../components/SkeletonLoader';
 import { showAlert as showMessage, showConfirm, showToast } from '../utils/alerts';
 import { STATUS_FILTERS, addedThisMonth, isActive, planName, savedDate, statusLabel } from '../utils/customers';
+import { dbTime } from '../utils/savedTime';
 
 // GSTIN: 2-digit state code + 10-char PAN + entity number + 'Z' + checksum, e.g. 07AAAAA1111A1Z1
 const GSTIN_PATTERN = '[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]';
@@ -414,7 +415,7 @@ export default function Customers() {
                     <div className="col-12">
                       <h3 className="fw-black mb-1 text-capitalize">{profileData.customer.Name}</h3>
                       <p className="text-muted mb-2" style={{ fontSize: '0.85rem' }}>
-                        Registered: {new Date(profileData.customer.created_at).toLocaleDateString('en-IN')}
+                        Registered: {dbTime(profileData.customer.created_at).toLocaleDateString('en-IN')}
                       </p>
                       <div className="d-flex flex-column gap-1 text-muted" style={{ fontSize: '0.85rem' }}>
                         <div>GSTIN: <strong>{profileData.customer.gstin || '-'}</strong></div>
@@ -566,7 +567,7 @@ export default function Customers() {
                                         <tr key={inv.id}>
                                           <td className="fw-semibold">{inv.invoice_number || '-'}</td>
                                           <td>{inv.document_type === 'proforma' ? 'Proforma' : 'Invoice'}</td>
-                                          <td>{formatDate(inv.created_at)}</td>
+                                          <td>{formatDate(dbTime(inv.created_at))}</td>
                                           <td className="text-end">{formatAmount(inv.total_amount)}</td>
                                           <td className="text-end">{formatAmount(inv.paid_amount)}</td>
                                           <td className={`text-end ${balance > 0 ? 'text-danger' : ''}`}>{formatAmount(balance)}</td>

@@ -17,6 +17,7 @@ import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import SkeletonLoader from '../components/SkeletonLoader';
 import { Photos, Steps } from '../components/TicketPanel';
 import { buildSteps } from './technician/jobHelpers';
+import { dbTime } from '../utils/savedTime';
 
 // Chat attachment helpers. Stored files are named "<uuid>_<original name>"; signed URLs add a query string.
 const CHAT_MAX_FILE_MB = 10;
@@ -1630,7 +1631,7 @@ export default function ProjectDetails() {
                         <ChatAttachment url={msg.attachment} isMine={isMine} onOpenImage={setChatViewerImage} />
                       )}
                       <div className={`small mt-1 text-end ${isMine ? 'text-white-50' : 'text-muted'}`} style={{ fontSize: '11px' }}>
-                        {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {dbTime(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </div>
                     </div>
                   </div>
@@ -1683,7 +1684,7 @@ export default function ProjectDetails() {
                 <div key={h.id} className={`position-relative ps-4 ${i < project.history.length - 1 ? 'mb-4' : ''}`}>
                   <div className="position-absolute bg-primary rounded-circle" style={{ width: '12px', height: '12px', left: '-7px', top: '5px' }}></div>
                   <div className="fw-bold text-dark">{h.status}</div>
-                  <div className="text-muted small mb-1">{new Date(h.created_at).toLocaleString()} • by {h.changer_name}</div>
+                  <div className="text-muted small mb-1">{dbTime(h.created_at).toLocaleString()} • by {h.changer_name}</div>
                   {h.remarks && <div className="p-2 bg-light rounded-3 text-dark small mt-2 border">{h.remarks}</div>}
                 </div>
               ))}

@@ -24,6 +24,7 @@ import {
 import StatCard from '../components/StatCard';
 import SkeletonLoader from '../components/SkeletonLoader';
 import { API_URL } from '../config';
+import { dbTime } from '../utils/savedTime';
 
 export default function Dashboard() {
   const [data, setData] = useState(null);
@@ -263,7 +264,7 @@ export default function Dashboard() {
                       <td className="fw-bold" data-label="Customer">{p.customer_name}</td>
                       <td data-label="Item">{p.item_name}</td>
                       <td className="fw-semibold" data-label="Amount">₹{parseFloat(p.bought_price).toLocaleString('en-IN')}</td>
-                      <td data-label="Date">{new Date(p.purchased_at).toLocaleDateString('en-IN')}</td>
+                      <td data-label="Date">{dbTime(p.purchased_at).toLocaleDateString('en-IN')}</td>
                     </tr>
                   ))}
                 </tbody>

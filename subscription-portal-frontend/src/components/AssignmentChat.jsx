@@ -4,6 +4,7 @@ import { API_URL } from '../config';
 import { roleName } from '../utils/roles';
 import { Send, User, Loader2, MessageCircle, Paperclip, X, FileText, Image as ImageIcon, Download } from 'lucide-react';
 import { useAuth } from '../App';
+import { dbTime } from '../utils/savedTime';
 
 export default function AssignmentChat({ invoiceId, onClose }) {
   const [messages, setMessages] = useState([]);
@@ -75,7 +76,7 @@ export default function AssignmentChat({ invoiceId, onClose }) {
   };
 
   const formatTime = (dateString) => {
-    return new Date(dateString).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return dbTime(dateString).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   };
 
   return (

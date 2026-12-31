@@ -17,6 +17,7 @@ import { useAuth } from '../App';
 import { createPortal } from 'react-dom';
 import Select from '../components/AppSelect';
 import SkeletonLoader from '../components/SkeletonLoader';
+import { indiaTime } from '../utils/savedTime';
 
 // A step is done only when its progress is flagged completed; completed_at alone is not reliable
 const isStepDone = (step) => Number(step.step_completed) === 1;
@@ -242,7 +243,7 @@ export default function DeviceDetails() {
 
   useEffect(() => {
     if (showRenewModal && device) {
-      let baseDate = new Date(device.expiry_date);
+      let baseDate = indiaTime(device.expiry_date);
       const now = new Date();
       if (baseDate < now) baseDate = now;
 
@@ -543,7 +544,7 @@ export default function DeviceDetails() {
     ['Admin', 'Super Admin'].includes(user?.role) || String(user?.id) === String(installationProject?.coordinator_id)
   );
 
-  const expiryDate = new Date(device.expiry_date);
+  const expiryDate = indiaTime(device.expiry_date);
   const now = new Date();
   const expiryDays = Math.ceil((expiryDate - now) / (1000 * 60 * 60 * 24));
 
@@ -647,11 +648,11 @@ export default function DeviceDetails() {
               <h6 className="fw-bold mb-0">Subscription Information</h6>
             </div>
             <ul className="list-unstyled mb-0 d-flex flex-column gap-3">
-              <div><small className="text-muted d-block">Purchase Date</small><span className="fw-semibold">{new Date(device.purchase_date).toLocaleDateString()}</span></div>
+              <div><small className="text-muted d-block">Purchase Date</small><span className="fw-semibold">{indiaTime(device.purchase_date).toLocaleDateString()}</span></div>
               <div>
                 <small className="text-muted d-block">Expiry Date</small>
                 <span className={`fw-bold ${expiryDate < now ? 'text-danger' : ''}`}>
-                  {new Date(device.expiry_date).toLocaleDateString()}
+                  {indiaTime(device.expiry_date).toLocaleDateString()}
                 </span>
               </div>
               {device.is_active !== 0 && (
@@ -810,7 +811,7 @@ export default function DeviceDetails() {
 
           <div className="position-relative ps-4 py-2 mb-3">
             <div className="position-absolute bg-primary rounded-circle" style={{ width: '12px', height: '12px', left: '-7px', top: '16px' }}></div>
-            <div className="text-muted" style={{ fontSize: '0.8rem' }}><Clock size={12} className="me-1" />{device.purchase_date ? new Date(device.purchase_date).toLocaleString() : '-'}</div>
+            <div className="text-muted" style={{ fontSize: '0.8rem' }}><Clock size={12} className="me-1" />{device.purchase_date ? indiaTime(device.purchase_date).toLocaleString() : '-'}</div>
             <div className="fw-bold text-dark mt-1">Device Registered</div>
             <div className="text-muted" style={{ fontSize: '0.85rem' }}>Initial Subscription</div>
           </div>
@@ -820,7 +821,7 @@ export default function DeviceDetails() {
             return (
               <div key={r.id} className="position-relative ps-4 py-2 mb-3">
                 <div className={`position-absolute ${isSim ? 'bg-info' : 'bg-success'} rounded-circle`} style={{ width: '12px', height: '12px', left: '-7px', top: '16px' }}></div>
-                <div className="text-muted" style={{ fontSize: '0.8rem' }}><Clock size={12} className="me-1" />{new Date(r.renewal_date).toLocaleString()}</div>
+                <div className="text-muted" style={{ fontSize: '0.8rem' }}><Clock size={12} className="me-1" />{indiaTime(r.renewal_date).toLocaleString()}</div>
                 <div className="fw-bold text-dark mt-1">{isSim ? 'SIM Renewed' : 'Subscription Renewed'}</div>
                 <div className="text-muted" style={{ fontSize: '0.85rem' }}>Extended by {r.duration} {r.duration_type}. New Expiry: {new Date(r.new_expiry_date).toLocaleDateString()}</div>
               </div>
@@ -845,7 +846,7 @@ export default function DeviceDetails() {
                   <div className="alert alert-info rounded-3 border-0 mb-4 d-flex gap-3 align-items-start">
                     <CalendarDays className="text-info mt-1" size={20} />
                     <div>
-                      <div className="fw-bold mb-1">Current Expiry: {new Date(device.expiry_date).toLocaleDateString()}</div>
+                      <div className="fw-bold mb-1">Current Expiry: {indiaTime(device.expiry_date).toLocaleDateString()}</div>
                       <small>The new duration will be added to {expiryDate < now ? "today's date (since it is already expired)" : "the current expiry date"}.</small>
                     </div>
                   </div>

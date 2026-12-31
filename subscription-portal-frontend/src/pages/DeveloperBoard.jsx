@@ -6,6 +6,7 @@ import { Code, Clock, CheckCircle, Search, MessageCircle, AlertTriangle, Plus, C
 import AssignmentChat from '../components/AssignmentChat';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import SkeletonLoader from '../components/SkeletonLoader';
+import { indiaTime } from '../utils/savedTime';
 
 export default function DeveloperBoard() {
   const [assignments, setAssignments] = useState([]);
@@ -182,7 +183,7 @@ function AssignmentCard({ assignment, onChat, onUpdateStatus, updatingStatusId, 
         </div>
         <div className="d-flex align-items-center gap-2">
           <Clock size={14} />
-          <span>ETA: <strong className={isCompleted ? 'text-muted' : 'text-danger'}>{assignment.developer_estimated_completion_date ? new Date(assignment.developer_estimated_completion_date).toLocaleString() : 'Not Set'}</strong></span>
+          <span>ETA: <strong className={isCompleted ? 'text-muted' : 'text-danger'}>{assignment.developer_estimated_completion_date ? indiaTime(assignment.developer_estimated_completion_date).toLocaleString() : 'Not Set'}</strong></span>
         </div>
       </div>
 

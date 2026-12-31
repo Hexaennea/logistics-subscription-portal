@@ -17,6 +17,7 @@ import { fetchInvoiceHtml } from '../utils/invoiceHtml';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import { formatINR, formatINRFull, invoiceAmountLimitError, MAX_AMOUNT } from '../utils/formatAmount';
 import SkeletonLoader from '../components/SkeletonLoader';
+import { dbTime, indiaTime } from '../utils/savedTime';
 
 // Sort dropdown on the Invoices / Proformas list: borderless inside its pill, padded rounded menu
 const SORT_SELECT_STYLES = {
@@ -1256,12 +1257,12 @@ export default function Invoices() {
         <div className="d-flex flex-column gap-1">
           {row.has_device > 0 && (
             row.assigned_coordinator_name ?
-              <div className="d-flex flex-column"><span className="fw-bold" style={{ fontSize: '0.8rem' }}>A: {row.assigned_coordinator_name}</span><span className="text-muted" style={{ fontSize: '0.7rem' }}>{row.estimated_completion_date ? 'ETA: ' + new Date(row.estimated_completion_date).toLocaleDateString() : 'No ETA'}</span><span style={{ fontSize: '0.65rem', width: 'fit-content' }} className={'badge rounded-pill ' + (row.coordinator_status === 'completed' ? 'bg-success' : (row.coordinator_status === 'in_progress' ? 'bg-primary' : 'bg-warning text-dark'))}>{row.coordinator_status || 'pending'}</span></div>
+              <div className="d-flex flex-column"><span className="fw-bold" style={{ fontSize: '0.8rem' }}>A: {row.assigned_coordinator_name}</span><span className="text-muted" style={{ fontSize: '0.7rem' }}>{row.estimated_completion_date ? 'ETA: ' + indiaTime(row.estimated_completion_date).toLocaleDateString() : 'No ETA'}</span><span style={{ fontSize: '0.65rem', width: 'fit-content' }} className={'badge rounded-pill ' + (row.coordinator_status === 'completed' ? 'bg-success' : (row.coordinator_status === 'in_progress' ? 'bg-primary' : 'bg-warning text-dark'))}>{row.coordinator_status || 'pending'}</span></div>
               : <span className="text-muted fst-italic" style={{ fontSize: '0.8rem' }}>A: Unassigned</span>
           )}
           {row.has_subscription > 0 && (
             row.assigned_developer_name ?
-              <div className="d-flex flex-column mt-1"><span className="fw-bold text-success" style={{ fontSize: '0.8rem' }}>D: {row.assigned_developer_name}</span><span className="text-muted" style={{ fontSize: '0.7rem' }}>{row.developer_estimated_completion_date ? 'ETA: ' + new Date(row.developer_estimated_completion_date).toLocaleDateString() : 'No ETA'}</span><span style={{ fontSize: '0.65rem', width: 'fit-content' }} className={'badge rounded-pill ' + (row.developer_status === 'completed' ? 'bg-success' : 'bg-warning text-dark')}>{row.developer_status || 'pending'}</span></div>
+              <div className="d-flex flex-column mt-1"><span className="fw-bold text-success" style={{ fontSize: '0.8rem' }}>D: {row.assigned_developer_name}</span><span className="text-muted" style={{ fontSize: '0.7rem' }}>{row.developer_estimated_completion_date ? 'ETA: ' + indiaTime(row.developer_estimated_completion_date).toLocaleDateString() : 'No ETA'}</span><span style={{ fontSize: '0.65rem', width: 'fit-content' }} className={'badge rounded-pill ' + (row.developer_status === 'completed' ? 'bg-success' : 'bg-warning text-dark')}>{row.developer_status || 'pending'}</span></div>
               : <span className="text-muted fst-italic mt-1" style={{ fontSize: '0.8rem' }}>D: Unassigned</span>
           )}
         </div>
@@ -1311,7 +1312,7 @@ export default function Invoices() {
         return <span className={`badge rounded-pill px-3 py-2 shadow-sm ${bg}`} style={{ fontWeight: 600, letterSpacing: '0.5px' }}>{label}</span>;
       }
     },
-    { key: 'created_at', label: 'Date', render: (row) => new Date(row.created_at).toLocaleDateString() },
+    { key: 'created_at', label: 'Date', render: (row) => dbTime(row.created_at).toLocaleDateString() },
   ];
 
   const totals = selectedCustomer && !lockError ? calculateTotals() : null;
@@ -1726,7 +1727,7 @@ export default function Invoices() {
                       <div className="row g-2 mx-0 align-items-center flex-grow-1" style={{ minWidth: 0 }}>
                         <div className="col-6 col-md-3 col-lg-2">
                           <h6 className="fw-bold mb-1 text-dark text-nowrap">{inv.invoice_number}</h6>
-                          <small className="text-muted">{new Date(inv.created_at).toLocaleDateString()}</small>
+                          <small className="text-muted">{dbTime(inv.created_at).toLocaleDateString()}</small>
                         </div>
                         {/* Customer sits right after the number and gets the widest column; long names wrap instead of being cut */}
                         <div className="col-6 col-md-6 col-lg-4">

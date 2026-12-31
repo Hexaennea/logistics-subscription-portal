@@ -81,7 +81,7 @@ export default function CustomerUsers() {
   const fetchCustomers = async () => {
     try {
       const token = localStorage.getItem('portal_token');
-      const res = await axios.get(`${API_URL}/customers?limit=100`, {
+      const res = await axios.get(`${API_URL}/customers?limit=1000`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const customersList = res.data.data || res.data;

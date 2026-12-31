@@ -6,6 +6,7 @@ import RejectForm from './RejectForm';
 import { JobStatus, ErrorCard, ListLoading } from './TechnicianUi';
 import { errorMessage, formatDate, getMyJobs, isFinished, jobStatus, setJobStatus, statusInfo, vehicleName } from './jobHelpers';
 import { showToast } from '../../utils/alerts';
+import { dbTime } from '../../utils/savedTime';
 
 const REFRESH_MS = 60000; // a job just assigned shows up without a reload
 
@@ -153,7 +154,7 @@ export default function MyTickets({ technicianId = null, onOpenJob }) {
             <div className="tech-card tech-empty">{chip === 'all' && !term ? 'No accepted jobs yet.' : 'No tickets match these filters.'}</div>
           ) : myJobs.map(job => {
             const pending = ['Accepted', 'In Progress', 'Changes Requested'].includes(jobStatus(job));
-            const days = Math.floor((minutesSince(job.created_at) || 0) / 1440);
+            const days = Math.floor((minutesSince(dbTime(job.created_at)) || 0) / 1440);
             return (
               <article key={job.id} className="tech-card tech-job" onClick={() => openJob(job.id)}>
                 <div className="tech-card-body">

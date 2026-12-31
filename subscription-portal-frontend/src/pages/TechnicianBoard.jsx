@@ -11,6 +11,7 @@ import MyTickets from './technician/MyTickets';
 import { ErrorCard, JobStatus, ListLoading } from './technician/TechnicianUi';
 import { buildSteps, errorMessage, formatDate, getJob, getMyJobs, isFinished, jobStatus, joinedDate, vehicleName } from './technician/jobHelpers';
 import { isOnline } from '../utils/technicians';
+import { dbTime } from '../utils/savedTime';
 import '../technician.css';
 
 const REFRESH_MS = 60000;
@@ -123,7 +124,7 @@ function WorkPanel({ jobId, onClose }) {
           <Detail label="Technician">{job.technician_name}</Detail>
           <Detail label="Customer">{job.customer_name}</Detail>
           <Detail label="Due date">{formatDate(job.eta)}</Detail>
-          <Detail label="Work started">{job.started_at ? formatDate(job.started_at) : ['Assigned', 'Accepted'].includes(jobStatus(job)) && 'Not started yet'}</Detail>
+          <Detail label="Work started">{job.started_at ? formatDate(dbTime(job.started_at)) : ['Assigned', 'Accepted'].includes(jobStatus(job)) && 'Not started yet'}</Detail>
         </dl>
         <Steps job={job} steps={steps} />
         <Photos job={job} steps={steps} />

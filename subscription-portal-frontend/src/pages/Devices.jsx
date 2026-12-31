@@ -10,6 +10,7 @@ import { createPortal } from 'react-dom';
 import ServiceAssignModal from '../components/ServiceAssignModal';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import SkeletonLoader from '../components/SkeletonLoader';
+import { dbTime, indiaTime } from '../utils/savedTime';
 
 export default function Devices() {
   const { checkPermission } = useAuth();
@@ -245,8 +246,8 @@ export default function Devices() {
         const servicePending = Boolean(assignment.service_items) && (assignment.coordinator_status || 'pending') === 'pending';
         const isUnassigned = !assignment.assigned_coordinator_name;
 
-        const createdDate = new Date(assignment.created_at);
-        const etaDate = assignment.estimated_completion_date ? new Date(assignment.estimated_completion_date) : null;
+        const createdDate = dbTime(assignment.created_at);
+        const etaDate = assignment.estimated_completion_date ? indiaTime(assignment.estimated_completion_date) : null;
         const today = new Date();
         today.setHours(0, 0, 0, 0);
 
@@ -401,7 +402,7 @@ export default function Devices() {
 
     const formattedData = deviceList.map((d, index) => {
       const expiryDate = d.expiry_date || d.expires_at;
-      const expiryDays = expiryDate ? Math.ceil((new Date(expiryDate) - new Date()) / (1000 * 60 * 60 * 24)) : '—';
+      const expiryDays = expiryDate ? Math.ceil((indiaTime(expiryDate) - new Date()) / (1000 * 60 * 60 * 24)) : '—';
       const installedDate = d.installed_at || d.purchase_at;
 
       return {
@@ -415,10 +416,10 @@ export default function Devices() {
         'SIM Provider': d.sim_provider || d.sim_provider_name || '—',
         'SIM Source': d.sim_bought_from || d.sim_source_name || '—',
         'SIM Expiry Date': d.sim_expiry_date ? new Date(d.sim_expiry_date).toLocaleDateString('en-IN') : '—',
-        'Subscription Expiry Date': expiryDate ? new Date(expiryDate).toLocaleDateString('en-IN') : '—',
+        'Subscription Expiry Date': expiryDate ? indiaTime(expiryDate).toLocaleDateString('en-IN') : '—',
         'Days Remaining': typeof expiryDays === 'number' ? `${expiryDays} days` : '—',
         'Subscription Status': d.status || 'Active',
-        'Installation / Purchase Date': installedDate ? new Date(installedDate).toLocaleDateString('en-IN') : '—',
+        'Installation / Purchase Date': installedDate ? indiaTime(installedDate).toLocaleDateString('en-IN') : '—',
         'Invoice Reference': d.invoice_number || (d.portal_invoice_id ? `Inv #${d.portal_invoice_id.slice(0, 8)}` : '—')
       };
     });
@@ -463,8 +464,8 @@ export default function Devices() {
       'Total Devices Invoiced': a.total_devices || 0,
       'Already Assigned': a.assigned_devices || 0,
       'Urgency Status': a.urgencyBadge?.label || 'Normal',
-      'Order Date': a.created_at ? new Date(a.created_at).toLocaleDateString('en-IN') : '—',
-      'ETA Date': a.estimated_completion_date ? new Date(a.estimated_completion_date).toLocaleDateString('en-IN') : 'Not Set'
+      'Order Date': a.created_at ? dbTime(a.created_at).toLocaleDateString('en-IN') : '—',
+      'ETA Date': a.estimated_completion_date ? indiaTime(a.estimated_completion_date).toLocaleDateString('en-IN') : 'Not Set'
     }));
 
     const ws = XLSX.utils.json_to_sheet(formattedData);
@@ -619,9 +620,9 @@ export default function Devices() {
           </div>
 
           <div className="d-flex justify-content-between align-items-center text-muted" style={{ fontSize: '0.75rem' }}>
-            <span>Order: <strong className="text-dark">{new Date(assignment.created_at).toLocaleDateString()}</strong></span>
+            <span>Order: <strong className="text-dark">{dbTime(assignment.created_at).toLocaleDateString()}</strong></span>
             <span>ETA: <strong className={assignment.daysRemaining !== null && assignment.daysRemaining < 0 ? 'text-danger' : 'text-dark'}>
-              {assignment.estimated_completion_date ? new Date(assignment.estimated_completion_date).toLocaleDateString() : 'Not Set'}
+              {assignment.estimated_completion_date ? indiaTime(assignment.estimated_completion_date).toLocaleDateString() : 'Not Set'}
             </strong></span>
           </div>
         </div>
@@ -681,9 +682,9 @@ export default function Devices() {
               <td className="text-center">
                 <span className="badge bg-primary text-white fw-bold px-2.5 py-1 fs-6 rounded-pill">{assignment.pendingCount > 0 ? assignment.pendingCount : Number(assignment.service_devices) || 0}</span>
               </td>
-              <td>{new Date(assignment.created_at).toLocaleDateString()}</td>
+              <td>{dbTime(assignment.created_at).toLocaleDateString()}</td>
               <td>
-                <div>{assignment.estimated_completion_date ? new Date(assignment.estimated_completion_date).toLocaleDateString() : <span className="text-muted fst-italic">Not Set</span>}</div>
+                <div>{assignment.estimated_completion_date ? indiaTime(assignment.estimated_completion_date).toLocaleDateString() : <span className="text-muted fst-italic">Not Set</span>}</div>
                 {assignment.daysRemaining !== null && (
                   <small className={`fw-bold text-${assignment.urgencyBadge.color} d-block`} style={{ fontSize: '0.7rem' }}>
                     {assignment.daysRemaining < 0 ? `${Math.abs(assignment.daysRemaining)}d Overdue` : (assignment.daysRemaining === 0 ? 'Due Today' : `${assignment.daysRemaining}d Left`)}
@@ -1012,7 +1013,7 @@ export default function Devices() {
                     <div className="device-group-body card-body p-4 bg-light rounded-bottom-4 border-top">
                       <div className="row g-3">
                         {group.devices.map(d => {
-                          const expiryDays = Math.ceil((new Date(d.expiry_date) - new Date()) / (1000 * 60 * 60 * 24));
+                          const expiryDays = Math.ceil((indiaTime(d.expiry_date) - new Date()) / (1000 * 60 * 60 * 24));
                           const simDays = d.sim_expiry_date ? Math.ceil((new Date(d.sim_expiry_date) - new Date()) / (1000 * 60 * 60 * 24)) : null;
                           return (
                             <React.Fragment key={d.id}>
@@ -1045,7 +1046,7 @@ export default function Devices() {
                                   <div className="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
                                     <span className="text-muted fw-semibold" style={{ fontSize: '0.85rem' }}>Expiry:</span>
                                     <div className="text-end">
-                                      <div className="fw-bold text-dark" style={{ fontSize: '0.85rem' }}>{new Date(d.expiry_date).toLocaleDateString()}</div>
+                                      <div className="fw-bold text-dark" style={{ fontSize: '0.85rem' }}>{indiaTime(d.expiry_date).toLocaleDateString()}</div>
                                       {expiryDays > 0 ? (
                                         <div className={`text-${expiryDays <= 30 ? 'warning-emphasis' : 'muted'}`} style={{ fontSize: '0.75rem', fontWeight: 600 }}>
                                           Expires in {expiryDays} days
@@ -1216,7 +1217,7 @@ export default function Devices() {
                     <div className="card-body p-3 bg-light">
                       <div className="d-flex flex-column gap-3" style={{ maxHeight: '280px', overflowY: 'auto', paddingRight: '5px' }}>
                         {group.devices.map(d => {
-                          const expiryDays = Math.ceil((new Date(d.expiry_date) - new Date()) / (1000 * 60 * 60 * 24));
+                          const expiryDays = Math.ceil((indiaTime(d.expiry_date) - new Date()) / (1000 * 60 * 60 * 24));
                           return (
                             <div key={d.id} className="device-truck-row d-flex justify-content-between align-items-center gap-2 bg-white p-3 rounded-4 shadow-sm border border-light hover-lift" style={{ cursor: 'pointer' }} onClick={() => navigate(`/devices/${d.id}`)}>
                               <div>

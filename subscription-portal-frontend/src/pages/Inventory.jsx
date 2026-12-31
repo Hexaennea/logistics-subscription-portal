@@ -11,6 +11,7 @@ import Swal from 'sweetalert2';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 import SkeletonLoader from '../components/SkeletonLoader';
 import { isValidSimNumber, SIM_NUMBER_HINT, cleanSimNumberInput, simNumberKey, showSimNumberError } from '../utils/validation';
+import { dbTime, indiaTime } from '../utils/savedTime';
 
 const UNIT_TYPES = [
   { value: 'Piece', label: 'Piece' },
@@ -2206,7 +2207,7 @@ export default function Inventory() {
                       {selectedItem.installed_at && (
                         <div className="d-flex justify-content-between align-items-center">
                           <span className="text-muted fw-semibold" style={{ fontSize: '0.8rem' }}>Installed On</span>
-                          <span className="fw-bold text-dark" style={{ fontSize: '0.85rem' }}>{new Date(selectedItem.installed_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+                          <span className="fw-bold text-dark" style={{ fontSize: '0.85rem' }}>{indiaTime(selectedItem.installed_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
                         </div>
                       )}
                     </div>
@@ -2242,12 +2243,12 @@ export default function Inventory() {
                   </div>
                   <div className="d-flex justify-content-between align-items-center border-bottom pb-3">
                     <span className="text-muted fw-bold" style={{ fontSize: '0.75rem', letterSpacing: '0.5px' }}>DATE ADDED</span>
-                    <span className="fw-semibold text-dark">{new Date(selectedItem.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+                    <span className="fw-semibold text-dark">{indiaTime(selectedItem.created_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
                   </div>
                   {selectedItem.last_used_at && (
                     <div className="d-flex justify-content-between align-items-center border-bottom pb-3">
                       <span className="text-muted fw-bold" style={{ fontSize: '0.75rem', letterSpacing: '0.5px' }}>LAST USED</span>
-                      <span className="fw-semibold text-dark">{new Date(selectedItem.last_used_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+                      <span className="fw-semibold text-dark">{dbTime(selectedItem.last_used_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
                     </div>
                   )}
                   {selectedItem.remarks && (

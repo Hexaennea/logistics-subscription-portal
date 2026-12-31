@@ -12,6 +12,7 @@ import { showToast } from '../utils/alerts';
 import { technicianLabel } from '../utils/technicians';
 import StepPhotos from './StepPhoto';
 import TicketStatusBadge from './TicketStatusBadge';
+import { dbTime } from '../utils/savedTime';
 import '../tickets.css';
 
 const REFRESH_MS = 15000;
@@ -174,7 +175,7 @@ function Messages({ job, onSent, onRead }) {
           <ul className="tp-chat">
             {messages.map(m => (
               <li key={m.id} className={String(m.sender_id) === String(user?.id) ? 'mine' : ''}>
-                <small>{m.sender_name} · {formatTime(m.created_at)}</small>
+                <small>{m.sender_name} · {formatTime(dbTime(m.created_at))}</small>
                 {m.message && <p>{m.message}</p>}
                 {m.attachment && <a href={m.attachment} target="_blank" rel="noreferrer"><Paperclip size={13} /> {fileName(m.attachment)}</a>}
               </li>
@@ -211,7 +212,7 @@ export function Timeline({ history }) {
             <li key={e.id} data-status={e.status}>
               <strong>{e.title}</strong>
               {e.remarks && <p>{e.remarks}</p>}
-              <small>{[e.changer_name, formatTime(e.created_at)].filter(Boolean).join(' · ')}</small>
+              <small>{[e.changer_name, formatTime(dbTime(e.created_at))].filter(Boolean).join(' · ')}</small>
             </li>
           ))}
         </ol>
@@ -279,7 +280,7 @@ export function InvoiceSection({ job }) {
         <>
           <dl className="tp-details">
             <Detail label="Invoice number">{invoice.invoice_number}</Detail>
-            <Detail label="Invoice date">{formatDate(invoice.created_at)}</Detail>
+            <Detail label="Invoice date">{formatDate(dbTime(invoice.created_at))}</Detail>
             <Detail label="Invoice status">{words(invoice.status)}</Detail>
             <Detail label="Order">{Number(invoice.order_confirmation) === 1 ? 'Confirmed' : 'Not confirmed yet'}</Detail>
             {invoice.customer_reference && <Detail label="Customer reference" wide>{invoice.customer_reference}</Detail>}
@@ -481,7 +482,7 @@ function TicketInfo({ job, pickTechnician, refresh, onChanged, onClose }) {
           <Detail label="Device model">{[...new Set((devices.some(d => !isSim(d)) ? devices.filter(d => !isSim(d)) : devices).map(d => d.device_name))].join(', ')}</Detail>
           <Detail label="Due date">{job.eta && formatTime(job.eta)}</Detail>
           <Detail label="Priority">{job.priority}</Detail>
-          <Detail label="Raised by">{raised?.changer_name}<span className="tk-muted d-block">{formatTime(job.created_at)}</span></Detail>
+          <Detail label="Raised by">{raised?.changer_name}<span className="tk-muted d-block">{formatTime(dbTime(job.created_at))}</span></Detail>
           <Detail label="Technician">{job.technician_name || <span className="tk-muted">Nobody yet</span>}</Detail>
           {attached.length > 0 && <Detail label={attached.length === 1 ? 'Attached device' : 'Attached devices'}>{attached.map(d => <span key={d.id} className="tp-mono">{d.imei || d.mac_id}</span>)}</Detail>}
           {sims.length > 0 && <Detail label="SIM number">{sims.map(s => <span key={s} className="tp-mono">{s}</span>)}</Detail>}

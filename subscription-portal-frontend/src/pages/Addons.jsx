@@ -60,7 +60,7 @@ export default function Addons() {
       const token = localStorage.getItem('portal_token');
 
       // Get customers list
-      const custRes = await axios.get(`${API_URL}/customers?limit=100`, {
+      const custRes = await axios.get(`${API_URL}/customers?limit=1000`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setCustomers(custRes.data.data);

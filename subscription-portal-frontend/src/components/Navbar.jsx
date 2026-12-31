@@ -19,6 +19,7 @@ import { getPageTitle } from '../navigation';
 import OnlineSwitch from './OnlineSwitch';
 import CallAdmin from './CallAdmin';
 import ProfileMenu from './ProfileMenu';
+import { dbTime } from '../utils/savedTime';
 
 // Icon and colour tone of a notification, by its type
 const NOTIFICATION_STYLES = {
@@ -32,7 +33,7 @@ const DEFAULT_NOTIFICATION_STYLE = { Icon: Bell, tone: 'primary' };
 
 // Time only for today's notifications, otherwise date and time
 function formatNotificationTime(value) {
-  const date = new Date(value);
+  const date = dbTime(value);
   if (Number.isNaN(date.getTime())) return '';
   const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   if (date.toDateString() === new Date().toDateString()) return time;

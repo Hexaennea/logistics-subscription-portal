@@ -13,6 +13,7 @@ import SkeletonLoader from '../components/SkeletonLoader';
 import { showToast } from '../utils/alerts';
 import { requestModels, requestStatus } from '../utils/invoiceRequests';
 import { STATUSES, TYPES, canChangeTechnician, statusOf, typeOf } from '../utils/tickets';
+import { dbTime, indiaTime } from '../utils/savedTime';
 import '../tickets.css';
 
 const PAGE_SIZE = 20;
@@ -42,7 +43,7 @@ const modelsOf = (names) => {
 const fromProject = (p) => ({
   key: `ticket-${p.id}`, to: `/projects/${p.id}`, invoiceId: p.portal_invoice_id, code: p.assignment_id || '—', type: typeOf(p), status: statusOf(p),
   vehicle: p.truck_number, models: modelsOf(p.device_names), customer: p.customer_name,
-  assignee: p.technician_name, admin: p.coordinator_name, created: p.created_at, due: p.eta, unread: Number(p.unread_count) || 0
+  assignee: p.technician_name, admin: p.coordinator_name, created: dbTime(p.created_at), due: p.eta, unread: Number(p.unread_count) || 0
 });
 
 // An invoice whose devices or service work have no ticket yet. Until its order is confirmed
@@ -52,7 +53,7 @@ const fromInvoice = (inv) => {
   const confirmed = Number(inv.order_confirmation) === 1;
   const base = {
     code: inv.invoice_number, status: confirmed ? 'needs_technician' : 'unconfirmed', customer, admin: inv.assigned_coordinator_name,
-    created: inv.created_at, due: inv.estimated_completion_date, unread: 0, toRaise: true, invoice: inv
+    created: dbTime(inv.created_at), due: indiaTime(inv.estimated_completion_date), unread: 0, toRaise: true, invoice: inv
   };
   const rows = [];
   const devicesLeft = Number(inv.total_devices) - Number(inv.assigned_devices);

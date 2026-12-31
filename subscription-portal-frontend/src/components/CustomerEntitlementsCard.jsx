@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { API_URL } from '../config';
 import { ShieldCheck, Cpu, Wifi, Wrench, Package, RefreshCw, Loader2, CheckCircle2, AlertTriangle, Layers, Clock } from 'lucide-react';
+import { dbTime } from '../utils/savedTime';
 
 export default function CustomerEntitlementsCard({ customerId }) {
   const [entitlements, setEntitlements] = useState([]);
@@ -232,8 +233,8 @@ export default function CustomerEntitlementsCard({ customerId }) {
                           </span>
                         )}
                       </td>
-                      <td>{a.allocated_at ? new Date(a.allocated_at).toLocaleString() : '-'}</td>
-                      <td>{a.released_at ? new Date(a.released_at).toLocaleString() : '-'}</td>
+                      <td>{a.allocated_at ? dbTime(a.allocated_at).toLocaleString() : '-'}</td>
+                      <td>{a.released_at ? dbTime(a.released_at).toLocaleString() : '-'}</td>
                     </tr>
                   ))}
                 </tbody>
