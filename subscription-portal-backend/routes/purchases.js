@@ -431,7 +431,8 @@ router.put('/:id', verifyToken, requirePermission('purchases.edit'), async (req,
             params.push(bought_price);
         }
         if (purchased_at !== undefined && purchased_at !== null) {
-            updates.push("`purchased_at` = ?");
+            // The form sends only a date: keep the time already saved
+            updates.push("`purchased_at` = TIMESTAMP(?, COALESCE(TIME(`purchased_at`), '00:00:00'))");
             params.push(purchased_at);
         }
         if (cgst !== undefined) {

@@ -59,7 +59,7 @@ export default function Purchases() {
   const [targetStatus, setTargetStatus] = useState('active');
 
   // Edit Modal Target
-  const [editData, setEditData] = useState({ id: '', price: 0, date: '', cgst: 0, sgst: 0, gstDetails: '' });
+  const [editData, setEditData] = useState({ id: '', price: 0, date: '', cgst: '', sgst: '', gstDetails: '' });
 
   const { guard: guardPurchase } = useUnsavedChanges(
     { selectedCustomerId, selectedPlanId, customPrice, cgstAmount, sgstAmount, gstDetails, startDate },
@@ -192,8 +192,8 @@ export default function Purchases() {
       id: row.id,
       price: row.bought_price,
       date: d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }),
-      cgst: row.cgst || 0,
-      sgst: row.sgst || 0,
+      cgst: Number(row.cgst) || '', // as typed; an empty field is saved as 0
+      sgst: Number(row.sgst) || '',
       gstDetails: row.gst_details || ''
     });
     setError('');
@@ -209,8 +209,8 @@ export default function Purchases() {
       await axios.put(`${API_URL}/purchases/${editData.id}`, {
         bought_price: editData.price,
         purchased_at: editData.date,
-        cgst: editData.cgst,
-        sgst: editData.sgst,
+        cgst: Number(editData.cgst) || 0,
+        sgst: Number(editData.sgst) || 0,
         gst_details: editData.gstDetails
       }, {
         headers: { Authorization: `Bearer ${token}` }
@@ -640,6 +640,7 @@ export default function Purchases() {
                     <label className="form-label text-muted fw-semibold">Custom Price (INR)</label>
                     <input 
                       type="number" 
+                      step="0.01"
                       className="form-control form-control-premium"
                       value={customPrice}
                       onChange={(e) => setCustomPrice(parseFloat(e.target.value))}
@@ -836,6 +837,7 @@ export default function Purchases() {
                     <label className="form-label text-muted fw-semibold">Bought Price (INR)</label>
                     <input 
                       type="number" 
+                      step="0.01"
                       className="form-control form-control-premium"
                       value={editData.price}
                       onChange={(e) => setEditData({ ...editData, price: parseFloat(e.target.value) })}
@@ -848,9 +850,11 @@ export default function Purchases() {
                     <input 
                       type="number" 
                       step="0.01"
+                      min="0"
                       className="form-control form-control-premium"
                       value={editData.cgst}
-                      onChange={(e) => setEditData({ ...editData, cgst: parseFloat(e.target.value) || 0 })}
+                      onChange={(e) => setEditData({ ...editData, cgst: e.target.value })}
+                      placeholder="0"
                     />
                   </div>
                   <div className="mb-3">
@@ -858,9 +862,11 @@ export default function Purchases() {
                     <input 
                       type="number" 
                       step="0.01"
+                      min="0"
                       className="form-control form-control-premium"
                       value={editData.sgst}
-                      onChange={(e) => setEditData({ ...editData, sgst: parseFloat(e.target.value) || 0 })}
+                      onChange={(e) => setEditData({ ...editData, sgst: e.target.value })}
+                      placeholder="0"
                     />
                   </div>
                   <div className="mb-3">

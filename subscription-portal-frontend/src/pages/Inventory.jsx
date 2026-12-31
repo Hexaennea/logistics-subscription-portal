@@ -420,7 +420,7 @@ export default function Inventory() {
   const fetchCustomers = async () => {
     try {
       const token = localStorage.getItem('portal_token');
-      const res = await axios.get(`${API_URL}/customers`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await axios.get(`${API_URL}/customers?limit=1000`, { headers: { Authorization: `Bearer ${token}` } });
       setCustomers(res.data?.data || res.data || []);
     } catch (err) {
       console.error('Failed to fetch customers', err);
