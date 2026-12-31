@@ -35,7 +35,6 @@ import TechnicianBoard from './pages/TechnicianBoard';
 import ProjectDetails from './pages/ProjectDetails';
 import DeveloperBoard from './pages/DeveloperBoard';
 import CustomerDashboard from './pages/CustomerDashboard';
-import Technicians from './pages/Technicians';
 import StaffList from './pages/StaffList';
 import MyTickets from './pages/technician/MyTickets';
 import MyInventory from './pages/technician/MyInventory';
@@ -283,7 +282,7 @@ function AppContent() {
 
       <Route path="/technicians" element={
         <ProtectedRoute permission="users.view">
-          <Technicians />
+          <StaffList key="technicians" kind="technicians" />
         </ProtectedRoute>
       } />
 

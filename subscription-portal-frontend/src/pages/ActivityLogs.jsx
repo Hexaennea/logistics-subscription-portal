@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { API_URL } from '../config';
 import axios from 'axios';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import ReusableTable from '../components/ReusableTable';
 import { showAlert } from '../utils/alerts';
 
@@ -22,10 +23,14 @@ export default function ActivityLogs() {
   const [limit] = useState(20);
   const [search, setSearch] = useState('');
   const [action, setAction] = useState('');
+  // Opened from a staff list: only that person's activity
+  const [params, setParams] = useSearchParams();
+  const userId = params.get('user') || '';
+  const personName = useLocation().state?.name || 'one staff member';
 
   useEffect(() => {
     fetchLogs();
-  }, [page, action]);
+  }, [page, action, userId]);
 
   const fetchLogs = async (isSearchTrigger = false) => {
     setLoading(true);
@@ -39,6 +44,7 @@ export default function ActivityLogs() {
         params: {
           search,
           action,
+          user: userId || undefined,
           page: activePage,
           limit
         }
@@ -152,6 +158,13 @@ export default function ActivityLogs() {
           </select>
         </div>
       </div>
+
+      {userId && (
+        <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+          <span>Showing the activity of <strong>{personName}</strong></span>
+          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => { setPage(1); setParams({}); }}>Show everyone</button>
+        </div>
+      )}
 
       {/* Table list */}
       <ReusableTable 

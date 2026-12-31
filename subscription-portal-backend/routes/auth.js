@@ -165,7 +165,7 @@ router.get('/users/sales-summary', verifyToken, async (req, res) => {
     }
     try {
         const [rows] = await pool.query(`
-            SELECT u.id, u.name, u.email, u.role, u.is_active,
+            SELECT u.id, u.name, u.email, u.role, u.is_active, u.created_at,
                    COALESCE(d.proformas, 0) as proformas,
                    COALESCE(d.invoices, 0) as invoices,
                    COALESCE(d.invoice_value, 0) as invoice_value,
@@ -185,7 +185,7 @@ router.get('/users/sales-summary', verifyToken, async (req, res) => {
             WHERE u.role IN ('Sales Admin', 'Sales Executive')
             ORDER BY u.name`);
         const staff = rows.map(r => ({ ...r, proformas: Number(r.proformas), invoices: Number(r.invoices), invoice_value: Number(r.invoice_value) }));
-        res.json(await withMobileNumbers(staff));
+        res.json(await withPhotos(await withMobileNumbers(staff)));
     } catch (err) {
         console.error("Fetch sales staff error:", err.message);
         res.status(500).json({ message: 'Failed to load the sales staff' });
@@ -308,7 +308,7 @@ router.put('/users/:id', verifyToken, allowTechnicianManager('users.invite'), as
 });
 
 // ─── UPDATE USER STATUS ──────────────────────────────────────────────────────
-router.put('/users/:id/status', verifyToken, requirePermission('users.status'), async (req, res) => {
+router.put('/users/:id/status', verifyToken, allowTechnicianManager('users.status'), async (req, res) => {
     const { id } = req.params;
     const { is_active } = req.body;
 

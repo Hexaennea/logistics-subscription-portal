@@ -1575,28 +1575,69 @@ input, textarea { caret-color: var(--primary); }
 /* Edge adds its own eye to password boxes: hidden where our show/hide button follows the box */
 input:has(~ button)::-ms-reveal { display: none; }
 
-/* ---- STAFF tables (Sales, Admin, Technicians) ----
-   They follow the width of their own box, so an open sidebar counts too: tighter columns first, then one card per person */
+/* ---- STAFF pages (Sales, Admin, Technicians) ---- */
+.staff-head { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+.staff-head > div { flex: 1; min-width: 0; }
+.staff-head-icon { display: grid; place-items: center; flex-shrink: 0; width: 50px; height: 50px; border-radius: 14px; background: var(--primary-light); color: var(--primary); }
+.main-content .staff-head h2 { margin: 0 0 0.1rem; font-size: 1.3rem; font-weight: 600; letter-spacing: -0.01em; }
+.staff-head p { margin: 0; font-size: 0.875rem; color: var(--text-secondary); }
+.staff-head .btn, .staff-export { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; flex-shrink: 0; font-size: 0.9rem; font-weight: 500; }
+.staff-card { padding: 1rem; border-radius: 14px; }
+.staff-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 1rem; }
+.staff-tools .form-select { flex: 0 1 auto; width: auto; min-width: 135px; }
+.staff-search { position: relative; flex: 1 1 220px; max-width: 340px; }
+.staff-tools :is(.form-control, .form-select) { font-size: 0.875rem; }
+.staff-search .form-control { padding-left: 42px; text-overflow: ellipsis; }
+.staff-export { margin-left: auto; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); }
+.staff-export:hover { background: var(--bg-tertiary); color: var(--text-primary); }
+
+/* The table and its cards follow the width of their own box, so an open sidebar counts too */
 .staff-list { container-type: inline-size; }
+html[data-theme] .staff-list .table > thead > tr > th { padding: 0.8rem 0.75rem; background-color: var(--table-hover) !important; color: var(--text-primary) !important; font-size: 0.82rem !important; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.staff-list th:first-child { width: 24%; border-radius: 10px 0 0 0; } .staff-list th:last-child { border-radius: 0 10px 0 0; } .staff-list th.staff-status { width: 7%; } .staff-list th.text-end { width: 1%; } /* the other columns share the rest */
+.staff-list .table > tbody > tr > td { --bs-table-bg-type: transparent; padding: 0.7rem 0.75rem; font-size: 0.875rem; white-space: nowrap; }
+.staff-list .is-inactive > td:not(.staff-menu) { opacity: 0.6; }
+.staff-list .table > tbody > tr > .staff-name { min-width: 230px; white-space: normal; }
+.staff-name > div { display: flex; align-items: center; gap: 0.75rem; } .staff-name > div > div { min-width: 0; }
+.staff-name .tech-avatar { width: 44px; height: 44px; font-size: 1.1rem; }
+.staff-name :is(strong, small) { display: block; overflow-wrap: anywhere; } .staff-name strong { font-weight: 600; } .staff-name small { font-size: 0.82rem; color: var(--text-tertiary); }
+.staff-role { display: inline-block; margin-top: 3px; padding: 1px 9px; border-radius: 20px; background: var(--primary-light); color: var(--primary); font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
+.staff-dots { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--border-color); border-radius: 9px; background: var(--bg-secondary); color: var(--text-secondary); }
+.staff-dots:is(:hover, [aria-expanded='true']) { background: var(--bg-tertiary); } .staff-dots:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.staff-actions.dropdown-menu { z-index: 1040; min-width: 190px; padding: 0.35rem; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-secondary); box-shadow: var(--card-shadow-hover); }
+.staff-actions .dropdown-item { display: flex; align-items: center; gap: 0.7rem; padding: 0.5rem 0.75rem; border-radius: 8px; color: var(--text-primary); font-size: 0.88rem; font-weight: 500; }
+.staff-actions .dropdown-item:is(:hover, :focus, :active) { background: var(--bg-tertiary); color: var(--text-primary); }
+.staff-actions .dropdown-item.is-danger { color: var(--danger); } .staff-actions .dropdown-item.is-success { color: var(--success); }
+.staff-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding-top: 1rem; font-size: 0.88rem; color: var(--text-secondary); }
+.staff-foot nav { display: flex; gap: 0.4rem; margin-left: auto; }
+.staff-foot button { display: grid; place-items: center; min-width: 34px; height: 34px; padding: 0 0.4rem; border: 1px solid var(--border-color); border-radius: 9px; background: var(--bg-secondary); color: var(--text-secondary); font-weight: 600; }
+.staff-foot button:disabled { opacity: 0.45; } .staff-foot button.active { border-color: var(--primary); background: var(--primary); color: #fff; }
+
+.staff-profile-head { display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; } .staff-profile-head > div { flex: 1; min-width: 0; }
+.staff-profile-head .tech-avatar { width: 68px; height: 68px; font-size: 1.7rem; } .staff-profile-head h3 { margin: 0; font-size: 1.15rem; font-weight: 700; overflow-wrap: anywhere; } .staff-profile-head > .tech-status { align-self: flex-start; }
+.staff-profile .tech-rows > div { min-height: 36px; } .staff-profile .tech-rows dt { display: flex; align-items: center; gap: 0.6rem; }
+.staff-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 0.6rem; margin: 1rem 0 0; } .staff-numbers > div { padding: 0.6rem 0.75rem; border-radius: 10px; background: var(--bg-tertiary); }
+.staff-numbers dt { font-size: 0.75rem; font-weight: 400; color: var(--text-tertiary); } .staff-numbers dd { margin: 0; font-weight: 600; }
+
 @container (max-width: 1100px) {
-  .staff-list .table > * > tr > * { padding-inline: 0.45rem !important; }
+  html[data-theme] .staff-list .table > thead > tr > th, .staff-list .table > tbody > tr > td { padding-inline: 0.45rem; }
 }
 @container (max-width: 940px) {
   .staff-list .table { display: block; overflow: visible; }
   .staff-list .table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .staff-list .table > tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 0.75rem; }
   .staff-list .table > tbody > tr { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; padding: 0.5rem 0.4rem; border: 1px solid var(--border-color); border-radius: 12px; background: var(--bg-secondary); }
-  .staff-list .table > tbody > tr > td { flex: 1 1 22%; order: 4; padding: 0.4rem 0.6rem !important; border: 0; background: transparent !important; box-shadow: none !important; text-align: left !important; white-space: nowrap; }
+  .staff-list .table > tbody > tr > td { flex: 1 1 22%; order: 4; padding: 0.4rem 0.6rem; border: 0; background: transparent; box-shadow: none; }
   .staff-list .table td[data-label]::before { content: attr(data-label); display: block; color: var(--text-tertiary); font-size: 0.72rem; }
-  .staff-list .table > tbody > tr > .staff-name { flex: 1 1 calc(100% - 64px); order: 1; min-width: 0 !important; white-space: normal; overflow-wrap: anywhere; }
+  .staff-list .table > tbody > tr > .staff-name { flex: 1 1 calc(100% - 64px); order: 1; min-width: 0; }
   .staff-list .table > tbody > tr > .staff-status { flex: none; order: 3; margin-left: auto; }
-  .staff-list .table > tbody > tr > .staff-menu { flex: none; order: 2; }
-  .staff-list .table > tbody > tr > .staff-line { display: flex; flex-basis: calc(100% - 90px); order: 3; align-items: center; gap: 0.5rem; }
+  .staff-list .table > tbody > tr > .staff-menu { flex: none; order: 2; align-self: flex-start; }
+  .staff-list .table > tbody > tr > .staff-line { display: flex; flex-basis: calc(100% - 110px); order: 3; align-items: center; gap: 0.5rem; }
 }
 @media (max-width: 768px) {
-  .staff-list .btn-action-icon { min-width: 44px; }
+  .staff-dots { width: 44px; height: 44px; } .staff-foot button { min-width: 40px; height: 40px; }
 }
 @media (max-width: 576px) {
-  .staff-tools > div { flex-basis: 100%; max-width: none !important; }
-  .staff-tools > select { flex: 1 1 0; min-width: 0; max-width: none !important; }
+  .staff-head { flex-wrap: wrap; } .staff-head-icon { width: 44px; height: 44px; border-radius: 12px; } .main-content .staff-head h2 { font-size: 1.15rem; } .staff-head p { font-size: 0.82rem; } .staff-head .btn { width: 100%; }
+  .staff-search { flex-basis: 100%; max-width: none; } .staff-tools .form-select, .staff-export { flex: 1 1 calc(50% - 0.3rem); min-width: 0; margin: 0; }
 }
