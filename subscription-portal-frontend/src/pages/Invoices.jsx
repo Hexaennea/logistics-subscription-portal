@@ -7,6 +7,7 @@ import axios from 'axios';
 import { API_URL } from '../config';
 import { useAuth } from '../App';
 import { ACCESSORY_TYPES, PRODUCT_TYPE_OPTIONS, categoryLabel, matchesItemType } from '../utils/itemTypes';
+import { stockProblem, unitsNeeded, withStockLeft } from '../utils/itemStock';
 import Swal from 'sweetalert2';
 import { FileText, Plus, Eye, XCircle, AlertTriangle, FileCheck2, Loader2, Info, CreditCard, X, UserPlus, Calendar, User, List, MoreVertical, CheckCircle2, Clock, Circle, ArrowRight, ArrowLeft, Search, MessageCircle, ArrowUpDown, Edit3 } from 'lucide-react';
 
@@ -185,7 +186,8 @@ export default function Invoices() {
       ...base,
       backgroundColor: state.isSelected ? '#ea580c' : state.isFocused ? '#f3f4f6' : 'white',
       color: state.isSelected ? 'white' : '#1f2937',
-      fontSize: '0.9rem', padding: '8px 12px', cursor: 'pointer'
+      opacity: state.isDisabled ? 0.55 : 1,
+      fontSize: '0.9rem', padding: '8px 12px', cursor: state.isDisabled ? 'not-allowed' : 'pointer'
     })
   };
 
@@ -218,6 +220,7 @@ export default function Invoices() {
     setGstDraft(Object.fromEntries(GST_FIELDS.map(({ key }) => [key, invoiceData[key]])));
     setEditingItemIndex(index);
     setShowAddItemPanel(true);
+    fetchItemOptions(); // stock may have changed since the page was opened
   };
 
   const updateAddItemForm = (updater) => {
@@ -677,6 +680,11 @@ export default function Invoices() {
   // Items stay locked once a Developer is assigned. An Admin doesn't lock them: saving the
   // edit removes the coordinator assignment instead (PUT /invoices/:id), to be assigned again
   const itemsLocked = !!editingInvoice?.assigned_developer_id;
+
+  // Stock left for the item panel. Units already on a saved invoice may have been given to it and left
+  // the stock, so those devices stay selectable and the server checks them.
+  const otherLines = lineItems.filter((_, index) => index !== editingItemIndex);
+  const savedDevices = new Set(unitsNeeded(lineItems.filter(item => item.savedLine)).keys());
 
   const buildPayload = () => {
     const totals = calculateTotals();
@@ -2128,17 +2136,18 @@ export default function Invoices() {
                                 <Select
                                   className="react-select-container"
                                   classNamePrefix="react-select"
-                                  options={itemOptions.devices.filter(d => matchesItemType(d, addItemForm.subType)).map(d => {
-                                    const stock = Number(d.stock_count || 0);
+                                  options={withStockLeft(itemOptions.devices.filter(d => matchesItemType(d, addItemForm.subType)), otherLines).map(d => {
+                                    const stock = d.stock_left;
                                     return {
                                       value: `${d.device_id || d.id || ''}|${d.name}|${parseFloat(d.price || 0)}`,
                                       label: `${d.name} — ₹${parseFloat(d.price || 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })} (${stock > 0 ? `${stock} in stock` : 'Out of stock'})`,
                                       device: d
                                     };
                                   })}
+                                  isOptionDisabled={({ device }) => device?.stock_left <= 0 && !savedDevices.has(String(device.device_id || device.id))}
                                   formatOptionLabel={(option) => {
                                     if (option.device) {
-                                      const stock = Number(option.device.stock_count || 0);
+                                      const stock = option.device.stock_left;
                                       return (
                                         <div className="item-option d-flex justify-content-between align-items-center w-100 gap-2" style={{ fontSize: '0.88rem' }}>
                                           <span className="item-option-name fw-semibold">{option.device.name}</span>
@@ -2496,6 +2505,11 @@ export default function Invoices() {
                                 }
                                 if (isKitLine(addItemForm) && !(addItemForm.kitComponents || []).length) {
                                   showModal('Warning', 'This kit has no items. Add items to it under Kits / Packages first.');
+                                  return;
+                                }
+                                const noStock = addItemForm.category === 'product' && stockProblem(itemOptions.devices, otherLines, addItemForm, savedDevices);
+                                if (noStock) {
+                                  showModal('Warning', noStock);
                                   return;
                                 }
                                 if (await subscriptionAlreadyInvoiced(addItemForm)) return;

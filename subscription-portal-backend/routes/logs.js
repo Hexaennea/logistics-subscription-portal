@@ -7,6 +7,7 @@ const router = express.Router();
 router.get('/', verifyToken, requirePermission('logs.view'), async (req, res) => {
     const search = req.query.search || ''; // email or action search
     const action = req.query.action || ''; // specific action filter
+    const user = req.query.user || ''; // one person's activity (portal_users.id)
     const page = parseInt(req.query.page || '1', 10);
     const limit = parseInt(req.query.limit || '20', 10);
     const offset = (page - 1) * limit;
@@ -24,6 +25,11 @@ router.get('/', verifyToken, requirePermission('logs.view'), async (req, res) =>
         if (action) {
             whereClauses.push("action = ?");
             params.push(action);
+        }
+
+        if (user) {
+            whereClauses.push("user_id = ?");
+            params.push(String(user));
         }
 
         const whereString = whereClauses.length > 0 ? "WHERE " + whereClauses.join(" AND ") : "";

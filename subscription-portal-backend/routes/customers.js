@@ -2,6 +2,7 @@ const express = require('express');
 const pool = require('../config/db');
 const { verifyToken, requirePermission } = require('../middleware/auth');
 const { logActivity } = require('../config/helpers');
+const { findCustomerRecords } = require('../services/customerRecords');
 
 const router = express.Router();
 
@@ -478,6 +479,38 @@ router.put('/:id', verifyToken, requirePermission('customers.create'), async (re
     } catch (err) {
         console.error("Update customer error:", err.message);
         res.status(500).json({ message: 'Internal server error updating customer: ' + err.message });
+    }
+});
+
+// ─── DELETE A CUSTOMER WITH NO SAVED RECORDS — SUPER ADMIN ONLY ──────────────
+router.delete('/:id', verifyToken, async (req, res) => {
+    if (req.user.role !== 'Super Admin') {
+        return res.status(403).json({ message: 'Only Super Admin can delete customers' });
+    }
+
+    const { id } = req.params;
+
+    try {
+        const [[customer]] = await pool.query("SELECT id, Name AS name, email_address FROM `hexaennea_logistics_customers` WHERE id = ?", [id]);
+        if (!customer) return res.status(404).json({ message: 'Customer not found' });
+
+        const records = await findCustomerRecords(customer.id);
+        if (records.length > 0) {
+            return res.status(409).json({ message: `${customer.name} can't be deleted because they have ${records.join(', ')}.` });
+        }
+
+        await pool.query("DELETE FROM `hexaennea_logistics_customers` WHERE id = ?", [customer.id]);
+        await logActivity(
+            req.user.id,
+            req.user.email,
+            'customer_delete',
+            { customer_id: customer.id, customer_name: customer.name, email_address: customer.email_address },
+            req.ip
+        );
+        res.json({ message: 'Customer deleted' });
+    } catch (err) {
+        console.error("Delete customer error:", err.message);
+        res.status(500).json({ message: 'Failed to delete the customer. Please try again.' });
     }
 });
 

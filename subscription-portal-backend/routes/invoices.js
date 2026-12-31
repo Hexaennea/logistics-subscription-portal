@@ -101,6 +101,10 @@ const kitPartLineType = (catalogType) => {
 };
 const normalizeItemName = (name) => String(name || '').trim().toLowerCase();
 
+// Units that can be invoiced: In Stock and ours, not a customer's own device.
+// Used by both the item dropdown and the check on save, so the two always agree.
+const sellableStock = (table) => `${table}.status = 'In Stock' AND (${table}.ownership_type IS NULL OR ${table}.ownership_type != 'Customer Own Device')`;
+
 async function findStockShortages(items, { invoiceId = null, db = pool } = {}) {
     const lines = (items || []).filter(i =>
         Number(i.quantity) > 0 && !NON_STOCK_LINE_TYPES.includes(String(i.type || i.item_type || '').toLowerCase())
@@ -129,8 +133,7 @@ async function findStockShortages(items, { invoiceId = null, db = pool } = {}) {
     const [stockRows] = await db.query(`
         SELECT device_id, COALESCE(SUM(quantity_available), 0) AS in_stock
         FROM device_inventory
-        WHERE status = 'In Stock'
-          AND (ownership_type IS NULL OR ownership_type != 'Customer Own Device')
+        WHERE ${sellableStock('device_inventory')}
           AND device_id IN (?)
         GROUP BY device_id
     `, [deviceIds]);
@@ -1672,10 +1675,10 @@ router.get('/item-options', verifyToken, async (req, res) => {
         }
 
         try {
-            [devices] = await pool.query("SELECT d.id as device_id, d.id, d.name, d.type, MAX(COALESCE(i.sell_price, 0)) as price, CAST(SUM(CASE WHEN LOWER(TRIM(COALESCE(i.status, ''))) IN ('in stock', 'in_stock', 'available') THEN 1 ELSE 0 END) AS UNSIGNED) as stock_count, COALESCE(d.tax_type, 'goods') as tax_type, d.hsn_code, d.sac_code, COALESCE(d.gst_rate, 18.00) as gst_rate, COALESCE(d.is_taxable, 1) as is_taxable, COALESCE(d.default_unit, 'Piece') as default_unit, d.is_serialized FROM `devices` d LEFT JOIN `device_inventory` i ON i.device_id = d.id GROUP BY d.id, d.name, d.type, d.tax_type, d.hsn_code, d.sac_code, d.gst_rate, d.is_taxable, d.default_unit, d.is_serialized");
+            [devices] = await pool.query(`SELECT d.id as device_id, d.id, d.name, d.type, MAX(COALESCE(i.sell_price, 0)) as price, CAST(COALESCE(SUM(CASE WHEN ${sellableStock('i')} THEN i.quantity_available ELSE 0 END), 0) AS UNSIGNED) as stock_count, COALESCE(d.tax_type, 'goods') as tax_type, d.hsn_code, d.sac_code, COALESCE(d.gst_rate, 18.00) as gst_rate, COALESCE(d.is_taxable, 1) as is_taxable, COALESCE(d.default_unit, 'Piece') as default_unit, d.is_serialized FROM devices d LEFT JOIN device_inventory i ON i.device_id = d.id GROUP BY d.id, d.name, d.type, d.tax_type, d.hsn_code, d.sac_code, d.gst_rate, d.is_taxable, d.default_unit, d.is_serialized`);
         } catch (devErr) {
             console.warn("Devices tax columns fallback query:", devErr.message);
-            [devices] = await pool.query("SELECT d.id as device_id, d.id, d.name, d.type, MAX(COALESCE(i.sell_price, 0)) as price, CAST(SUM(CASE WHEN LOWER(TRIM(COALESCE(i.status, ''))) IN ('in stock', 'in_stock', 'available') THEN 1 ELSE 0 END) AS UNSIGNED) as stock_count, 'goods' as tax_type, NULL as hsn_code, NULL as sac_code, 18.00 as gst_rate, 1 as is_taxable, COALESCE(d.default_unit, 'Piece') as default_unit FROM `devices` d LEFT JOIN `device_inventory` i ON i.device_id = d.id GROUP BY d.id, d.name, d.type, d.default_unit");
+            [devices] = await pool.query(`SELECT d.id as device_id, d.id, d.name, d.type, MAX(COALESCE(i.sell_price, 0)) as price, CAST(COALESCE(SUM(CASE WHEN ${sellableStock('i')} THEN i.quantity_available ELSE 0 END), 0) AS UNSIGNED) as stock_count, 'goods' as tax_type, NULL as hsn_code, NULL as sac_code, 18.00 as gst_rate, 1 as is_taxable, COALESCE(d.default_unit, 'Piece') as default_unit FROM devices d LEFT JOIN device_inventory i ON i.device_id = d.id GROUP BY d.id, d.name, d.type, d.default_unit`);
         }
 
         // Active kits for the "Kit / Package" product type (empty until the kit tables exist)

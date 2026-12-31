@@ -1,128 +1,37 @@
-import React, { useState, useEffect, useRef } from 'react';
-import {
-  Users,
-  Plus,
-  UserCheck,
-  UserX,
-  MoreVertical,
-  Trash2,
-  Edit2,
-  Search,
-  Filter,
-  Eye,
-  EyeOff
-} from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Contact, Eye, EyeOff, Pencil, Plus, Trash2, UserCheck, UserX } from 'lucide-react';
 import axios from 'axios';
 import Select from '../components/AppSelect';
 import { useAuth } from '../App';
-import ReusableTable from '../components/ReusableTable';
+import ListPage, { StatusLabel } from '../components/ListPage';
 import { API_URL } from '../config';
 import { getPageTitle } from '../navigation';
-import { showAlert } from '../utils/alerts';
+import { showAlert, showConfirm, showToast } from '../utils/alerts';
+import { activeText, customerFilter, userStats } from '../utils/loginUsers';
 import { isLoginEmailTaken } from '../utils/validation';
 import { createPortal } from 'react-dom';
 import useUnsavedChanges from '../hooks/useUnsavedChanges';
 
-const ActionMenu = ({ row, handleToggleStatus, handleDelete, openEditModal, checkPermission }) => {
-  const [open, setOpen] = useState(false);
-  const [coords, setCoords] = useState({ top: 0, left: 0 });
-  const buttonRef = useRef(null);
+const ROLES = ['Admin', 'Manager', 'Executive', 'Accountant'];
 
-  const toggleMenu = (e) => {
-    e.stopPropagation();
-    if (!open && buttonRef.current) {
-      const rect = buttonRef.current.getBoundingClientRect();
-      setCoords({
-        top: rect.bottom + window.scrollY + 4,
-        left: rect.right + window.scrollX - 220
-      });
-    }
-    setOpen(!open);
-  };
-
-  return (
-    <div className="position-relative">
-      <button
-        ref={buttonRef}
-        className="btn btn-sm btn-action-icon p-2 rounded-3 hover-lift d-flex align-items-center justify-content-center"
-        style={{ width: '32px', height: '32px', border: '1px solid var(--border-color)', color: 'var(--text-secondary)' }}
-        onClick={toggleMenu}
-        title="More Actions"
-      >
-        <MoreVertical size={16} />
-      </button>
-
-      {open && createPortal(
-        <>
-          <div
-            className="position-fixed top-0 start-0 w-100 h-100"
-            style={{ zIndex: 9999 }}
-            onClick={(e) => { e.stopPropagation(); setOpen(false); }}
-          />
-          <div
-            className="position-absolute glass-card p-1 shadow-lg d-flex flex-column gap-1 fade-in"
-            style={{
-              top: coords.top + 'px',
-              left: coords.left + 'px',
-              zIndex: 10000,
-              width: '220px',
-              backgroundColor: 'var(--bg-secondary)',
-              borderRadius: '12px',
-              border: '1px solid var(--border-color)'
-            }}
-          >
-            {checkPermission('customers.edit') && (
-              <button
-                className="btn btn-sm text-start hover-bg-fade d-flex align-items-center gap-2 border-0 bg-transparent text-primary px-3 py-2 fw-semibold"
-                onClick={() => { setOpen(false); openEditModal(row); }}
-              >
-                <Edit2 size={14} /> Edit User
-              </button>
-            )}
-            {checkPermission('customers.edit') && (
-              <button
-                className={`btn btn-sm text-start hover-bg-fade d-flex align-items-center gap-2 border-0 bg-transparent px-3 py-2 fw-semibold ${row.is_active ? 'text-warning' : 'text-success'}`}
-                onClick={() => { setOpen(false); handleToggleStatus(row.EmailID, !!row.is_active, row.Name, row.Role, row.Customer_ID); }}
-              >
-                {row.is_active ? <UserX size={14} /> : <UserCheck size={14} />}
-                {row.is_active ? 'Deactivate' : 'Activate'}
-              </button>
-            )}
-            {checkPermission('customers.edit') && (
-              <button
-                className="btn btn-sm text-start hover-bg-fade d-flex align-items-center gap-2 border-0 bg-transparent text-danger px-3 py-2 fw-semibold"
-                onClick={() => { setOpen(false); handleDelete(row.EmailID, row.Customer_ID); }}
-              >
-                <Trash2 size={14} /> Delete User
-              </button>
-            )}
-          </div>
-        </>,
-        document.body
-      )}
-    </div>
-  );
-};
+// The same email can be a user of two customers
+const userKey = (user) => `${user.EmailID}|${user.Customer_ID}`;
+const customerName = (user) => user.customer_name || user.Customer || 'Unknown';
 
 export default function CustomerUsers() {
   const { checkPermission, user } = useAuth();
+  const canEdit = checkPermission('customers.edit');
   // Admins only view subscription users; the Actions column is hidden for them
-  const showActions = user?.role !== 'Admin';
+  const showActions = canEdit && user?.role !== 'Admin';
   const [users, setUsers] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
-
-  // Filtering & Pagination
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCustomerId, setSelectedCustomerId] = useState('');
-  const [selectedRole, setSelectedRole] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
+  const [loadError, setLoadError] = useState('');
+  const [busyKey, setBusyKey] = useState(null); // user whose status is being changed or who is being deleted
 
   // Modals
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
-  const [confirmModal, setConfirmModal] = useState({ show: false, email: '', customerId: '' });
 
   // Form States
   const [formData, setFormData] = useState({
@@ -153,79 +62,18 @@ export default function CustomerUsers() {
   const { guard: guardCreateForm } = useUnsavedChanges(formData, showCreateModal);
   const { guard: guardEditForm } = useUnsavedChanges(editFormData, showEditModal);
 
-  useEffect(() => {
-    fetchUsers();
-    fetchCustomers();
-  }, []);
-
-  // The customer filter only lists customers that already have subscription users
-  const filterCustomers = customers.filter(c => users.some(u => u.Customer_ID === c.id));
-
-  const filteredUsers = users.filter(u => {
-    const matchesSearch = (u.Name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (u.EmailID || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (u.Role || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (u.customer_name || u.Customer || '').toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCustomer = selectedCustomerId ? u.Customer_ID === selectedCustomerId : true;
-    const matchesRole = selectedRole ? (u.Role || '').toLowerCase() === selectedRole.toLowerCase() : true;
-    return matchesSearch && matchesCustomer && matchesRole;
-  });
-
-  // Shared look for the Customer and Role filter dropdowns
-  const filterSelectStyles = {
-    control: (base) => ({
-      ...base,
-      background: 'var(--bg-primary)',
-      borderColor: 'var(--border-color)',
-      minHeight: '42px',
-      boxShadow: 'none',
-      '&:hover': {
-        borderColor: 'var(--text-secondary)'
-      }
-    }),
-    menu: (base) => ({
-      ...base,
-      background: 'var(--bg-secondary)',
-      border: '1px solid var(--border-color)',
-      boxShadow: '0 10px 30px rgba(0,0,0,0.1)',
-      zIndex: 1000
-    }),
-    option: (base, state) => ({
-      ...base,
-      backgroundColor: state.isFocused ? 'var(--bg-tertiary)' : 'transparent',
-      color: 'var(--text-primary)',
-      '&:active': {
-        backgroundColor: 'var(--primary-color)'
-      }
-    }),
-    singleValue: (base) => ({
-      ...base,
-      color: 'var(--text-primary)'
-    }),
-    input: (base) => ({
-      ...base,
-      color: 'var(--text-primary)'
-    })
-  };
-
-  const totalPages = Math.ceil(filteredUsers.length / itemsPerPage);
-  const paginatedUsers = filteredUsers.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, selectedCustomerId, selectedRole]);
-
   const fetchUsers = async () => {
     try {
       const token = localStorage.getItem('portal_token');
       const res = await axios.get(`${API_URL}/customer-users`, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      setUsers(res.data);
-      setLoading(false);
+      setUsers(res.data || []);
+      setLoadError('');
     } catch (err) {
       console.error(err);
-      setError('Failed to load customer users');
+      setLoadError('Failed to load customer users');
+    } finally {
       setLoading(false);
     }
   };
@@ -243,6 +91,11 @@ export default function CustomerUsers() {
       console.error(err);
     }
   };
+
+  useEffect(() => {
+    fetchUsers();
+    fetchCustomers();
+  }, []);
 
   const fetchQuota = async (customerId) => {
     setQuotaInfo(null);
@@ -266,7 +119,6 @@ export default function CustomerUsers() {
   };
 
   const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const ROLES = ['Admin', 'Manager', 'Executive', 'Accountant'];
   const ACCOUNT_STATUSES = ['ACTIVE', 'INACTIVE', 'SUSPENDED'];
 
   const validatePassword = (password) => {
@@ -426,41 +278,41 @@ export default function CustomerUsers() {
     }
   };
 
-  const handleToggleStatus = async (email, currentActive, name, role, customerId) => {
+  const handleToggleStatus = async (row) => {
+    setBusyKey(userKey(row));
     try {
       const token = localStorage.getItem('portal_token');
-      await axios.put(`${API_URL}/customer-users/${encodeURIComponent(email)}`, {
-        Name: name,
-        Role: role,
-        account_status: currentActive ? 'INACTIVE' : 'ACTIVE',
-        Customer_ID: customerId
+      await axios.put(`${API_URL}/customer-users/${encodeURIComponent(row.EmailID)}`, {
+        Name: row.Name,
+        Role: row.Role,
+        account_status: row.is_active ? 'INACTIVE' : 'ACTIVE',
+        Customer_ID: row.Customer_ID
       }, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      fetchUsers();
+      await fetchUsers();
     } catch (err) {
       showAlert(err.response?.data?.message || 'Failed to change status');
+    } finally {
+      setBusyKey(null);
     }
   };
 
-  const handleDelete = (email, customerId) => {
-    setConfirmModal({ show: true, email, customerId });
-  };
-
-  const confirmDelete = async () => {
-    setSubmitLoading(true);
+  const handleDelete = async (row) => {
+    const { isConfirmed } = await showConfirm(`User ${row.EmailID} will be deleted. This can't be undone.`);
+    if (!isConfirmed) return;
+    setBusyKey(userKey(row));
     try {
-      const token = localStorage.getItem('portal_token');
-      await axios.delete(`${API_URL}/customer-users/${encodeURIComponent(confirmModal.email)}?Customer_ID=${encodeURIComponent(confirmModal.customerId)}`, {
-        headers: { Authorization: `Bearer ${token}` }
+      await axios.delete(`${API_URL}/customer-users/${encodeURIComponent(row.EmailID)}`, {
+        params: { Customer_ID: row.Customer_ID },
+        headers: { Authorization: `Bearer ${localStorage.getItem('portal_token')}` }
       });
-      fetchUsers();
-      setConfirmModal({ show: false, email: '', customerId: '' });
+      await fetchUsers();
+      showToast('User deleted', row.EmailID, 'success');
     } catch (err) {
       showAlert(err.response?.data?.message || 'Failed to delete user');
-      setConfirmModal({ show: false, email: '', customerId: '' });
     } finally {
-      setSubmitLoading(false);
+      setBusyKey(null);
     }
   };
 
@@ -478,100 +330,53 @@ export default function CustomerUsers() {
     setShowEditModal(true);
   };
 
-  const headers = ['Email Address', 'Full Name', 'Role', 'Customer', 'Status'];
-
+  const title = getPageTitle('/customer-users', user?.role);
   const columns = [
-    'EmailID',
-    'Name',
-    'Role',
-    (row) => row.customer_name || row.Customer || 'Unknown',
-    (row) => (
-      <span className={`badge-premium badge-premium-${row.is_active ? 'success' : 'danger'}`}>
-        {row.is_active ? 'Active' : 'Inactive'}
-      </span>
-    )
+    { label: 'Full Name', cell: u => u.Name || '—' },
+    { label: 'Email Address', short: 'Email', wrap: true, cell: u => u.EmailID },
+    { label: 'Role', cell: u => u.Role || '—' },
+    { label: 'Customer', wrap: true, cell: customerName },
+    { label: 'Status', status: true, cell: u => <StatusLabel tone={u.is_active ? 'success' : ''}>{activeText(u)}</StatusLabel> }
   ];
+  const menu = (u) => [
+    { label: 'Edit User', icon: Pencil, run: () => openEditModal(u) },
+    u.is_active
+      ? { label: 'Deactivate', icon: UserX, run: () => handleToggleStatus(u) }
+      : { label: 'Activate', icon: UserCheck, tone: 'is-success', run: () => handleToggleStatus(u) },
+    { label: 'Delete User', icon: Trash2, tone: 'is-danger', run: () => handleDelete(u) }
+  ];
+  const file = {
+    name: 'Subscription_Users',
+    columns: [
+      { label: 'Full Name', value: u => u.Name }, { label: 'Email Address', value: u => u.EmailID }, { label: 'Role', value: u => u.Role },
+      { label: 'Customer', value: customerName }, { label: 'Status', value: activeText }
+    ]
+  };
 
   return (
-    <div className="py-2">
-      <div className="d-flex justify-content-between align-items-center mb-4">
-        <div>
-          <h2 className="fw-extrabold" style={{ letterSpacing: '-0.8px' }}>{getPageTitle('/customer-users', user?.role)}</h2>
-          <p className="text-muted" style={{ fontSize: '0.9rem' }}>Manage users for each customer, subject to subscription plan quotas.</p>
-        </div>
-        {checkPermission('customers.edit') && (
-          <button className="btn btn-premium d-flex align-items-center gap-2" onClick={() => { setError(null); setShowCreateModal(true); }}>
-            <Plus size={18} />
-            <span>Create Subscription User</span>
-          </button>
-        )}
-      </div>
-
-      {error && !showCreateModal && !showEditModal && (
-        <div className="alert alert-danger border-0 rounded-3 p-3 mb-4">{error}</div>
-      )}
-
-      <div className="d-flex flex-wrap gap-3 mb-4">
-        <div className="position-relative flex-grow-1" style={{ maxWidth: '400px' }}>
-          <Search size={18} className="position-absolute text-muted" style={{ left: '12px', top: '10px' }} />
-          <input
-            type="text"
-            className="form-control form-control-premium ps-5"
-            placeholder="Search by name, email, role or customer..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
-        <div className="position-relative" style={{ minWidth: '250px' }}>
-          <Select
-            options={[{ value: '', label: 'All Customers' }, ...filterCustomers.map(c => ({ value: c.id, label: c.Name }))]}
-            value={
-              selectedCustomerId 
-                ? { value: selectedCustomerId, label: customers.find(c => c.id === selectedCustomerId)?.Name || 'Unknown' }
-                : { value: '', label: 'All Customers' }
-            }
-            onChange={(option) => setSelectedCustomerId(option ? option.value : '')}
-            isClearable={false}
-            placeholder="All Customers"
-            styles={filterSelectStyles}
-          />
-        </div>
-        <div className="position-relative" style={{ minWidth: '200px' }}>
-          <Select
-            options={[{ value: '', label: 'All Roles' }, ...ROLES.map(r => ({ value: r, label: r }))]}
-            value={selectedRole ? { value: selectedRole, label: selectedRole } : { value: '', label: 'All Roles' }}
-            onChange={(option) => setSelectedRole(option ? option.value : '')}
-            isClearable={false}
-            isSearchable={false}
-            placeholder="All Roles"
-            styles={filterSelectStyles}
-          />
-        </div>
-      </div>
-
-      <div className="row">
-        <div className="col-12 mb-4">
-          <ReusableTable
-            headers={headers}
-            data={paginatedUsers}
-            loading={loading}
-            columns={columns}
-            pagination={{ page: currentPage, pages: totalPages, total: filteredUsers.length, limit: itemsPerPage }}
-            onPageChange={setCurrentPage}
-            actions={showActions ? (row) => (
-              <div className="d-flex justify-content-end pe-2">
-                <ActionMenu
-                  row={row}
-                  handleToggleStatus={handleToggleStatus}
-                  handleDelete={handleDelete}
-                  openEditModal={openEditModal}
-                  checkPermission={checkPermission}
-                />
-              </div>
-            ) : undefined}
-          />
-        </div>
-      </div>
+    <>
+      <ListPage
+        icon={Contact}
+        title={title}
+        text="Manage users for each customer, subject to subscription plan quotas."
+        action={canEdit && <button type="button" className="btn btn-primary" onClick={() => { setError(null); setShowCreateModal(true); }}><Plus size={18} /> Create Subscription User</button>}
+        noun="users"
+        rows={users}
+        rowKey={userKey}
+        loading={loading}
+        error={loadError}
+        onRetry={fetchUsers}
+        search={{ placeholder: 'Search by name, email, role or customer...', fields: u => [u.Name, u.EmailID, u.Role, customerName(u)] }}
+        filters={[
+          customerFilter(users, u => u.Customer_ID, customerName),
+          { name: 'role', label: 'Role', options: [{ value: '', label: 'All Roles' }, ...ROLES.map(role => ({ value: role, label: role, match: u => (u.Role || '').toLowerCase() === role.toLowerCase() }))] }
+        ]}
+        stats={userStats}
+        columns={columns}
+        menu={showActions ? menu : undefined}
+        busyKey={busyKey}
+        file={file}
+      />
 
       {/* Modal - Create User */}
       {showCreateModal && createPortal(
@@ -821,38 +626,6 @@ export default function CustomerUsers() {
         </div>,
         document.body
       )}
-
-      {/* Modal - Confirm Delete */}
-      {confirmModal.show && createPortal(
-        <div className="modal fade show d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)', zIndex: 1050 }}>
-          <div className="modal-dialog modal-dialog-centered">
-            <div className="modal-content border-0 rounded-4 shadow modal-content-premium">
-              <div className="modal-body p-4 text-center">
-                <div className="mb-3 d-flex justify-content-center">
-                  <div className="bg-danger bg-opacity-10 text-danger p-3 rounded-circle">
-                    <Trash2 size={32} />
-                  </div>
-                </div>
-                <h4 className="fw-bold mb-2">Delete User</h4>
-                <p className="text-muted mb-4">
-                  Are you sure you want to delete user <strong>{confirmModal.email}</strong>?<br/>This action cannot be undone.
-                </p>
-                <div className="d-flex justify-content-center gap-3">
-                  <button type="button" className="btn btn-light px-4" onClick={() => setConfirmModal({ show: false, email: '', customerId: '' })} disabled={submitLoading}>
-                    Cancel
-                  </button>
-                  <button type="button" className="btn btn-danger px-4" onClick={confirmDelete} disabled={submitLoading}>
-                    {submitLoading ? (
-                      <><span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Deleting...</>
-                    ) : 'Delete'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-    </div>
+    </>
   );
 }
